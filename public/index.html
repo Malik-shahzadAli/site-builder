@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project Module Architect</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #0f0f1a;
+      color: #e0e0e0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ===== HEADER ===== */
+    header {
+      background: linear-gradient(135deg, #1a1a2e, #16213e);
+      padding: 10px 20px;
+      border-bottom: 1px solid #2a2a4a;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 10;
+    }
+    header h1 {
+      font-size: 1.2rem;
+      font-weight: 600;
+      background: linear-gradient(90deg, #7c3aed, #2563eb);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    header p { font-size: 0.75rem; color: #888; margin-top: 2px; }
+    .header-actions { display: flex; gap: 8px; }
+    .header-btn {
+      background: #7c3aed; color: white; border: none;
+      padding: 7px 14px; border-radius: 8px; cursor: pointer;
+      font-size: 0.8rem; transition: background 0.2s;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .header-btn:hover { background: #6d28d9; }
+    .header-btn.secondary { background: #2a2a4a; }
+    .header-btn.secondary:hover { background: #3a3a5a; }
+
+    /* ===== MAIN LAYOUT ===== */
+    #main-layout { flex: 1; display: flex; overflow: hidden; }
+
+    /* ===== CHAT PANEL ===== */
+    #chat-panel {
+      display: flex; flex-direction: column;
+      min-width: 320px; border-right: 2px solid #2a2a4a;
+      transition: flex 0.2s;
+    }
+    #chat-panel.full-width { flex: 1; }
+    #chat-panel.half-width { flex: 0 0 42%; }
+
+    #chat-container {
+      flex: 1; overflow-y: auto; padding: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+
+    .message {
+      max-width: 92%; padding: 11px 15px; border-radius: 14px;
+      line-height: 1.6; font-size: 0.88rem;
+      white-space: pre-wrap; word-wrap: break-word;
+    }
+    .message.user {
+      align-self: flex-end;
+      background: linear-gradient(135deg, #7c3aed, #2563eb);
+      color: white; border-bottom-right-radius: 4px;
+    }
+    .message.assistant {
+      align-self: flex-start; background: #1e1e36;
+      border: 1px solid #2a2a4a; border-bottom-left-radius: 4px;
+    }
+    .message.assistant table {
+      width: 100%; border-collapse: collapse;
+      margin: 8px 0; font-size: 0.78rem;
+    }
+    .message.assistant th, .message.assistant td {
+      border: 1px solid #3a3a5a; padding: 5px 8px; text-align: left;
+    }
+    .message.assistant th { background: #2a2a4a; }
+    .message.assistant strong { color: #a78bfa; }
+
+    /* Code blocks in chat */
+    .code-block {
+      position: relative; background: #0a0a16;
+      border: 1px solid #2a2a4a; border-radius: 8px;
+      margin: 8px 0; overflow: hidden;
+    }
+    .code-header {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #1a1a2e; padding: 4px 10px;
+      font-size: 0.72rem; color: #888;
+      border-bottom: 1px solid #2a2a4a;
+    }
+    .code-header-actions { display: flex; gap: 5px; }
+    .code-action-btn {
+      background: #7c3aed; color: white; border: none;
+      padding: 3px 9px; border-radius: 4px; cursor: pointer;
+      font-size: 0.7rem; transition: background 0.2s;
+    }
+    .code-action-btn:hover { background: #6d28d9; }
+    .code-action-btn.edit-btn { background: #2563eb; }
+    .code-action-btn.edit-btn:hover { background: #1d4ed8; }
+    .code-block pre {
+      padding: 10px; overflow-x: auto;
+      font-family: 'Fira Code', 'Consolas', monospace;
+      font-size: 0.78rem; line-height: 1.5;
+      color: #e0e0e0; margin: 0; white-space: pre;
+      max-height: 300px;
+    }
+
+    /* Options */
+    .options-container { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 4px; }
+    .option-btn {
+      background: linear-gradient(135deg, #2a2a4a, #1e1e36);
+      color: #c4b5fd; border: 1px solid #7c3aed55;
+      padding: 6px 13px; border-radius: 20px; cursor: pointer;
+      font-size: 0.8rem; font-family: inherit; transition: all 0.2s;
+    }
+    .option-btn:hover {
+      background: linear-gradient(135deg, #7c3aed, #2563eb);
+      color: white; border-color: #7c3aed; transform: translateY(-1px);
+    }
+    .option-btn.selected {
+      background: linear-gradient(135deg, #7c3aed, #2563eb);
+      color: white; border-color: #7c3aed;
+      opacity: 0.7; cursor: default; pointer-events: none;
+    }
+
+    /* Typing */
+    .typing {
+      align-self: flex-start; padding: 11px 15px;
+      background: #1e1e36; border: 1px solid #2a2a4a;
+      border-radius: 14px; border-bottom-left-radius: 4px;
+      display: flex; gap: 6px;
+    }
+    .typing span {
+      width: 8px; height: 8px; background: #7c3aed;
+      border-radius: 50%; animation: bounce 1.4s infinite;
+    }
+    .typing span:nth-child(2) { animation-delay: 0.2s; }
+    .typing span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes bounce {
+      0%, 80%, 100% { transform: scale(0); opacity: 0.4; }
+      40% { transform: scale(1); opacity: 1; }
+    }
+
+    /* Input */
+    #input-area {
+      padding: 10px 16px; background: #1a1a2e;
+      border-top: 1px solid #2a2a4a; display: flex; gap: 10px;
+    }
+    #user-input {
+      flex: 1; padding: 11px 14px; border-radius: 12px;
+      border: 1px solid #2a2a4a; background: #0f0f1a;
+      color: #e0e0e0; font-size: 0.88rem; outline: none;
+      resize: none; font-family: inherit; max-height: 100px;
+    }
+    #user-input:focus { border-color: #7c3aed; }
+    #send-btn {
+      background: #7c3aed; color: white; border: none;
+      padding: 0 18px; border-radius: 12px; cursor: pointer;
+      font-size: 1rem; transition: background 0.2s;
+    }
+    #send-btn:hover { background: #6d28d9; }
+    #send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .welcome { text-align: center; margin: auto; max-width: 420px; }
+    .welcome h2 {
+      font-size: 1.3rem; margin-bottom: 10px;
+      background: linear-gradient(90deg, #7c3aed, #2563eb);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .welcome p { color: #888; line-height: 1.6; font-size: 0.88rem; }
+
+    /* ===== EDITOR PANEL ===== */
+    #editor-panel {
+      flex: 0 0 58%; display: none;
+      flex-direction: column; background: #1e1e1e;
+    }
+    #editor-panel.visible { display: flex; }
+
+    .editor-toolbar {
+      display: flex; align-items: center; justify-content: space-between;
+      background: #252526; padding: 6px 12px;
+      border-bottom: 1px solid #3c3c3c;
+    }
+    .editor-toolbar-title {
+      font-size: 0.82rem; font-weight: 600; color: #cccccc;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .editor-toolbar-actions { display: flex; gap: 6px; }
+    .toolbar-btn {
+      background: #3c3c3c; color: #cccccc; border: none;
+      padding: 4px 10px; border-radius: 4px; cursor: pointer;
+      font-size: 0.75rem; transition: all 0.2s;
+      display: flex; align-items: center; gap: 5px;
+    }
+    .toolbar-btn:hover { background: #4a4a4a; }
+    .toolbar-btn.save-btn { background: #388e3c; }
+    .toolbar-btn.save-btn:hover { background: #2e7d32; }
+    .toolbar-btn.download-btn { background: #1565c0; }
+    .toolbar-btn.download-btn:hover { background: #0d47a1; }
+    .toolbar-btn.new-file-btn { background: #7b1fa2; }
+    .toolbar-btn.new-file-btn:hover { background: #6a1b9a; }
+
+    .editor-body { flex: 1; display: flex; overflow: hidden; }
+
+    /* File sidebar - VS Code style */
+    .file-sidebar {
+      width: 220px; background: #252526;
+      border-right: 1px solid #3c3c3c;
+      overflow-y: auto; display: flex; flex-direction: column;
+    }
+    .sidebar-header {
+      padding: 8px 12px; font-size: 0.7rem; text-transform: uppercase;
+      letter-spacing: 1px; color: #888; border-bottom: 1px solid #3c3c3c;
+      font-weight: 600; display: flex; justify-content: space-between; align-items: center;
+    }
+    .file-tree { flex: 1; overflow-y: auto; padding: 4px 0; }
+
+    .file-item {
+      display: flex; align-items: center; gap: 7px;
+      padding: 4px 12px 4px 20px; cursor: pointer;
+      font-size: 0.8rem; color: #cccccc;
+      transition: all 0.1s; border-left: 2px solid transparent;
+    }
+    .file-item:hover { background: #2a2d2e; }
+    .file-item.active { background: #37373d; border-left-color: #7c3aed; }
+    .file-item i { font-size: 0.72rem; width: 16px; text-align: center; }
+    .file-item .delete-file {
+      margin-left: auto; opacity: 0; font-size: 0.65rem;
+      color: #888; cursor: pointer; padding: 2px 4px; border-radius: 3px;
+    }
+    .file-item:hover .delete-file { opacity: 1; }
+    .file-item .delete-file:hover { color: #f44336; background: #3c3c3c; }
+
+    .file-icon-js { color: #f7df1e; }
+    .file-icon-ts { color: #3178c6; }
+    .file-icon-html { color: #e34f26; }
+    .file-icon-css { color: #2196f3; }
+    .file-icon-json { color: #f7df1e; }
+    .file-icon-md { color: #42a5f5; }
+    .file-icon-env { color: #10b981; }
+    .file-icon-py { color: #3572A5; }
+    .file-icon-default { color: #888; }
+
+    .folder-item {
+      display: flex; align-items: center; gap: 7px;
+      padding: 4px 12px; cursor: pointer;
+      font-size: 0.8rem; color: #c4b5fd; font-weight: 500;
+    }
+    .folder-item:hover { background: #2a2d2e; }
+    .folder-children { padding-left: 10px; }
+    .folder-children.collapsed { display: none; }
+
+    /* File tabs - VS Code style */
+    .file-tabs {
+      display: flex; background: #252526;
+      border-bottom: 1px solid #3c3c3c;
+      overflow-x: auto; min-height: 35px;
+    }
+    .file-tabs::-webkit-scrollbar { height: 0; }
+    .file-tab {
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 12px; font-size: 0.78rem; color: #969696;
+      cursor: pointer; border-right: 1px solid #252526;
+      white-space: nowrap; transition: all 0.1s;
+      background: #2d2d2d; min-width: fit-content;
+    }
+    .file-tab:hover { background: #2a2d2e; color: #cccccc; }
+    .file-tab.active {
+      background: #1e1e1e; color: #ffffff;
+      border-top: 2px solid #7c3aed; border-bottom: 1px solid #1e1e1e;
+      margin-bottom: -1px;
+    }
+    .file-tab .tab-close {
+      font-size: 0.65rem; width: 16px; height: 16px;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 4px; opacity: 0; transition: all 0.1s;
+    }
+    .file-tab:hover .tab-close { opacity: 0.7; }
+    .file-tab .tab-close:hover { opacity: 1; background: #3c3c3c; }
+    .file-tab .modified-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #e2b93d; display: none;
+    }
+    .file-tab.modified .modified-dot { display: block; }
+    .file-tab.modified .tab-close { display: none; }
+
+    /* Editor area */
+    .editor-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    .editor-wrapper { flex: 1; position: relative; overflow: hidden; }
+    #monaco-container { width: 100%; height: 100%; }
+
+    .editor-empty {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      color: #555; gap: 10px;
+    }
+    .editor-empty i { font-size: 2.5rem; }
+    .editor-empty p { font-size: 0.85rem; }
+    .editor-empty kbd {
+      background: #3c3c3c; padding: 2px 8px; border-radius: 4px;
+      font-size: 0.75rem; color: #ccc;
+    }
+
+    /* Status bar - VS Code style */
+    .editor-statusbar {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 2px 12px; background: #007acc;
+      font-size: 0.7rem; color: #ffffff;
+    }
+    .statusbar-left, .statusbar-right { display: flex; gap: 14px; }
+    .statusbar-item { padding: 1px 6px; cursor: default; }
+    .statusbar-item:hover { background: rgba(255,255,255,0.12); }
+
+    /* Resize handle */
+    .resize-handle {
+      width: 4px; cursor: col-resize;
+      background: #3c3c3c; transition: background 0.2s; flex-shrink: 0;
+    }
+    .resize-handle:hover, .resize-handle.dragging { background: #7c3aed; }
+
+    /* New file modal */
+    .modal-overlay {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.6); display: flex;
+      align-items: center; justify-content: center; z-index: 100;
+    }
+    .modal-overlay.hidden { display: none; }
+    .modal {
+      background: #252526; border: 1px solid #3c3c3c;
+      border-radius: 8px; padding: 20px; width: 400px;
+    }
+    .modal h3 { color: #cccccc; margin-bottom: 12px; font-size: 0.95rem; }
+    .modal input {
+      width: 100%; padding: 8px 12px; background: #3c3c3c;
+      border: 1px solid #555; border-radius: 4px;
+      color: #cccccc; font-size: 0.85rem; outline: none;
+    }
+    .modal input:focus { border-color: #7c3aed; }
+    .modal-actions { display: flex; gap: 8px; margin-top: 14px; justify-content: flex-end; }
+    .modal-btn {
+      padding: 6px 16px; border-radius: 4px; border: none;
+      cursor: pointer; font-size: 0.8rem;
+    }
+    .modal-btn.primary { background: #7c3aed; color: white; }
+    .modal-btn.cancel { background: #3c3c3c; color: #ccc; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #3c3c3c; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #555; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1><i class="fas fa-cubes"></i> Project Module Architect</h1>
+      <p>Describe your app idea — I'll generate modules & code</p>
+    </div>
+    <div class="header-actions">
+      <a href="/builder.html" class="header-btn secondary" style="text-decoration:none;">
+        <i class="fas fa-palette"></i> Page Builder
+      </a>
+      <button class="header-btn secondary" id="toggle-editor">
+        <i class="fas fa-code"></i> Editor
+      </button>
+      <button class="header-btn" id="new-chat">
+        <i class="fas fa-plus"></i> New Chat
+      </button>
+    </div>
+  </header>
+
+  <div id="main-layout">
+    <!-- Chat Panel -->
+    <div id="chat-panel" class="full-width">
+      <div id="chat-container">
+        <div class="welcome">
+          <h2>What do you want to build?</h2>
+          <p>Tell me your application idea and I'll ask the right questions, generate modules, and write production-ready code you can edit live.</p>
+        </div>
+      </div>
+      <div id="input-area">
+        <textarea id="user-input" rows="1" placeholder="Describe your project idea..."></textarea>
+        <button id="send-btn">➤</button>
+      </div>
+    </div>
+
+    <!-- Resize Handle -->
+    <div class="resize-handle" id="resize-handle" style="display:none;"></div>
+
+    <!-- Editor Panel -->
+    <div id="editor-panel">
+      <div class="editor-toolbar">
+        <div class="editor-toolbar-title">
+          <i class="fas fa-laptop-code"></i> Code Editor
+        </div>
+        <div class="editor-toolbar-actions">
+          <button class="toolbar-btn new-file-btn" onclick="showNewFileModal()" title="New File">
+            <i class="fas fa-file-circle-plus"></i> New
+          </button>
+          <button class="toolbar-btn save-btn" onclick="saveCurrentFile()" title="Save (Ctrl+S)">
+            <i class="fas fa-save"></i> Save
+          </button>
+          <button class="toolbar-btn download-btn" onclick="downloadAllFiles()" title="Download all files as ZIP">
+            <i class="fas fa-download"></i> Download
+          </button>
+        </div>
+      </div>
+      <div class="editor-body">
+        <div class="file-sidebar">
+          <div class="sidebar-header">
+            <span><i class="fas fa-folder-open"></i> Explorer</span>
+            <span id="file-count" style="color:#7c3aed;">0 files</span>
+          </div>
+          <div class="file-tree" id="file-tree"></div>
+        </div>
+        <div class="editor-area">
+          <div class="file-tabs" id="file-tabs"></div>
+          <div class="editor-wrapper" id="editor-wrapper">
+            <div class="editor-empty" id="editor-empty">
+              <i class="fas fa-file-code"></i>
+              <p>No file open</p>
+              <p style="font-size:0.75rem;">Click <kbd>Edit</kbd> on any code block in chat<br>or create a <kbd>New File</kbd></p>
+            </div>
+            <div id="monaco-container" style="display:none;"></div>
+          </div>
+          <div class="editor-statusbar">
+            <div class="statusbar-left">
+              <span class="statusbar-item" id="status-lang">Plain Text</span>
+              <span class="statusbar-item" id="status-lines">Ln 0</span>
+              <span class="statusbar-item" id="status-encoding">UTF-8</span>
+            </div>
+            <div class="statusbar-right">
+              <span class="statusbar-item" id="status-cursor">Ln 1, Col 1</span>
+              <span class="statusbar-item" id="status-indent">Spaces: 2</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New File Modal -->
+  <div class="modal-overlay hidden" id="new-file-modal">
+    <div class="modal">
+      <h3><i class="fas fa-file-circle-plus"></i> Create New File</h3>
+      <input type="text" id="new-file-name" placeholder="e.g. controllers/userController.js" autocomplete="off" />
+      <div class="modal-actions">
+        <button class="modal-btn cancel" onclick="hideNewFileModal()">Cancel</button>
+        <button class="modal-btn primary" onclick="createNewFile()">Create</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Monaco Editor Loader -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
+
+  <script>
+    // ========== STATE ==========
+    const chatContainer = document.getElementById("chat-container");
+    const userInput = document.getElementById("user-input");
+    const sendBtn = document.getElementById("send-btn");
+    const newChatBtn = document.getElementById("new-chat");
+    const toggleEditorBtn = document.getElementById("toggle-editor");
+    const editorPanel = document.getElementById("editor-panel");
+    const chatPanel = document.getElementById("chat-panel");
+    const resizeHandle = document.getElementById("resize-handle");
+    const editorEmpty = document.getElementById("editor-empty");
+    const monacoContainer = document.getElementById("monaco-container");
+    const fileTabsEl = document.getElementById("file-tabs");
+    const fileTreeEl = document.getElementById("file-tree");
+
+    let sessionId = crypto.randomUUID();
+    let isLoading = false;
+    let selectedOptions = [];
+    let editorVisible = false;
+    let monacoEditor = null;
+    let monacoReady = false;
+
+    const projectFiles = new Map();
+    let openTabs = [];
+    let activeFile = null;
+
+    // ========== MONACO EDITOR INIT ==========
+    require.config({ paths: { vs: 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs' } });
+
+    require(['vs/editor/editor.main'], function () {
+      // Define custom dark theme
+      monaco.editor.defineTheme('architect-dark', {
+        base: 'vs-dark',
+        inherit: true,
+        rules: [
+          { token: 'comment', foreground: '6A9955', fontStyle: 'italic' },
+          { token: 'keyword', foreground: 'C586C0' },
+          { token: 'string', foreground: 'CE9178' },
+          { token: 'number', foreground: 'B5CEA8' },
+          { token: 'type', foreground: '4EC9B0' },
+          { token: 'function', foreground: 'DCDCAA' },
+          { token: 'variable', foreground: '9CDCFE' },
+        ],
+        colors: {
+          'editor.background': '#1e1e1e',
+          'editor.foreground': '#d4d4d4',
+          'editor.lineHighlightBackground': '#2a2d2e',
+          'editor.selectionBackground': '#264f78',
+          'editorCursor.foreground': '#7c3aed',
+          'editor.inactiveSelectionBackground': '#3a3d41',
+          'editorLineNumber.foreground': '#5a5a5a',
+          'editorLineNumber.activeForeground': '#cccccc',
+          'editorIndentGuide.background': '#404040',
+          'editorIndentGuide.activeBackground': '#707070',
+          'editorBracketMatch.background': '#0d47a144',
+          'editorBracketMatch.border': '#7c3aed',
+        }
+      });
+
+      monacoEditor = monaco.editor.create(monacoContainer, {
+        value: '',
+        language: 'javascript',
+        theme: 'architect-dark',
+        fontSize: 14,
+        fontFamily: "'Fira Code', 'Cascadia Code', 'Consolas', monospace",
+        fontLigatures: true,
+        minimap: { enabled: true, scale: 1 },
+        scrollBeyondLastLine: false,
+        automaticLayout: true,
+        tabSize: 2,
+        insertSpaces: true,
+        wordWrap: 'off',
+        lineNumbers: 'on',
+        renderLineHighlight: 'all',
+        bracketPairColorization: { enabled: true },
+        guides: { bracketPairs: true, indentation: true },
+        smoothScrolling: true,
+        cursorBlinking: 'smooth',
+        cursorSmoothCaretAnimation: 'on',
+        formatOnPaste: true,
+        formatOnType: true,
+        suggestOnTriggerCharacters: true,
+        quickSuggestions: true,
+        parameterHints: { enabled: true },
+        folding: true,
+        foldingStrategy: 'indentation',
+        showFoldingControls: 'mouseover',
+        renderWhitespace: 'selection',
+        matchBrackets: 'always',
+        autoClosingBrackets: 'always',
+        autoClosingQuotes: 'always',
+        autoIndent: 'full',
+        find: { addExtraSpaceOnTop: false },
+        padding: { top: 10 },
+      });
+
+      // Cursor position tracking
+      monacoEditor.onDidChangeCursorPosition((e) => {
+        document.getElementById('status-cursor').textContent =
+          `Ln ${e.position.lineNumber}, Col ${e.position.column}`;
+      });
+
+      // Content change tracking
+      monacoEditor.onDidChangeModelContent(() => {
+        if (!activeFile) return;
+        const fileData = projectFiles.get(activeFile);
+        if (!fileData) return;
+        fileData.code = monacoEditor.getValue();
+        fileData.modified = fileData.code !== fileData.original;
+        renderTabs();
+      });
+
+      // Ctrl+S save
+      monacoEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+        saveCurrentFile();
+      });
+
+      monacoReady = true;
+    });
+
+    // ========== EDITOR TOGGLE ==========
+    toggleEditorBtn.addEventListener("click", () => {
+      editorVisible = !editorVisible;
+      if (editorVisible) {
+        editorPanel.classList.add("visible");
+        chatPanel.classList.remove("full-width");
+        chatPanel.classList.add("half-width");
+        resizeHandle.style.display = "block";
+        toggleEditorBtn.innerHTML = '<i class="fas fa-comments"></i> Chat Only';
+        setTimeout(() => { if (monacoEditor) monacoEditor.layout(); }, 100);
+      } else {
+        editorPanel.classList.remove("visible");
+        chatPanel.classList.remove("half-width");
+        chatPanel.classList.add("full-width");
+        resizeHandle.style.display = "none";
+        toggleEditorBtn.innerHTML = '<i class="fas fa-code"></i> Editor';
+      }
+    });
+
+    // ========== RESIZE ==========
+    let isResizing = false;
+    resizeHandle.addEventListener("mousedown", () => {
+      isResizing = true;
+      resizeHandle.classList.add("dragging");
+      document.addEventListener("mousemove", onResize);
+      document.addEventListener("mouseup", stopResize);
+    });
+    function onResize(e) {
+      if (!isResizing) return;
+      const total = document.getElementById("main-layout").offsetWidth;
+      const chatW = Math.max(280, Math.min(e.clientX, total - 380));
+      chatPanel.style.flex = `0 0 ${chatW}px`;
+      editorPanel.style.flex = `1`;
+      if (monacoEditor) monacoEditor.layout();
+    }
+    function stopResize() {
+      isResizing = false;
+      resizeHandle.classList.remove("dragging");
+      document.removeEventListener("mousemove", onResize);
+      document.removeEventListener("mouseup", stopResize);
+    }
+
+    // ========== FILE MANAGEMENT ==========
+    function getFileIcon(filename) {
+      const ext = filename.split('.').pop().toLowerCase();
+      const map = {
+        js: 'fab fa-js-square file-icon-js', jsx: 'fab fa-react file-icon-js',
+        ts: 'fas fa-code file-icon-ts', tsx: 'fab fa-react file-icon-ts',
+        json: 'fas fa-braces file-icon-json', html: 'fab fa-html5 file-icon-html',
+        css: 'fab fa-css3-alt file-icon-css', md: 'fas fa-file-alt file-icon-md',
+        env: 'fas fa-lock file-icon-env', py: 'fab fa-python file-icon-py',
+        sql: 'fas fa-database file-icon-default', yml: 'fas fa-file-code file-icon-default',
+        yaml: 'fas fa-file-code file-icon-default',
+      };
+      return map[ext] || 'fas fa-file file-icon-default';
+    }
+
+    function getMonacoLang(filename) {
+      const ext = filename.split('.').pop().toLowerCase();
+      const map = {
+        js: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript',
+        json: 'json', html: 'html', css: 'css', md: 'markdown',
+        py: 'python', sql: 'sql', yml: 'yaml', yaml: 'yaml',
+        xml: 'xml', sh: 'shell', bash: 'shell', env: 'plaintext',
+      };
+      return map[ext] || 'plaintext';
+    }
+
+    function getLangLabel(filename) {
+      const ext = filename.split('.').pop().toLowerCase();
+      const map = {
+        js: 'JavaScript', jsx: 'JSX', ts: 'TypeScript', tsx: 'TSX',
+        json: 'JSON', html: 'HTML', css: 'CSS', md: 'Markdown',
+        py: 'Python', sql: 'SQL', yml: 'YAML', yaml: 'YAML',
+        env: 'ENV', sh: 'Shell',
+      };
+      return map[ext] || 'Plain Text';
+    }
+
+    function addFileToProject(filename, code, lang) {
+      projectFiles.set(filename, { code, lang: lang || 'code', modified: false, original: code });
+      document.getElementById('file-count').textContent = `${projectFiles.size} files`;
+      renderFileTree();
+      if (!editorVisible) toggleEditorBtn.click();
+      openFileTab(filename);
+    }
+
+    function deleteFile(filepath, e) {
+      e.stopPropagation();
+      projectFiles.delete(filepath);
+      openTabs = openTabs.filter(t => t !== filepath);
+      if (activeFile === filepath) {
+        activeFile = openTabs.length > 0 ? openTabs[openTabs.length - 1] : null;
+      }
+      document.getElementById('file-count').textContent = `${projectFiles.size} files`;
+      renderFileTree();
+      renderTabs();
+      if (activeFile) {
+        loadFileInEditor(activeFile);
+      } else {
+        monacoContainer.style.display = 'none';
+        editorEmpty.style.display = 'flex';
+      }
+    }
+
+    function renderFileTree() {
+      const folders = {};
+      const rootFiles = [];
+
+      projectFiles.forEach((data, fp) => {
+        const parts = fp.split('/');
+        if (parts.length > 1) {
+          const folder = parts.slice(0, -1).join('/');
+          if (!folders[folder]) folders[folder] = [];
+          folders[folder].push({ name: parts[parts.length - 1], path: fp });
+        } else {
+          rootFiles.push({ name: fp, path: fp });
+        }
+      });
+
+      let html = '';
+      Object.keys(folders).sort().forEach(folder => {
+        html += `<div class="folder-item" onclick="toggleFolder(this)">
+          <i class="fas fa-folder-open"></i> ${folder}
+        </div><div class="folder-children">`;
+        folders[folder].forEach(f => {
+          const act = activeFile === f.path ? 'active' : '';
+          html += `<div class="file-item ${act}" onclick="openFileTab('${f.path}')" title="${f.path}">
+            <i class="${getFileIcon(f.name)}"></i> ${f.name}
+            <span class="delete-file" onclick="deleteFile('${f.path}', event)" title="Delete"><i class="fas fa-trash"></i></span>
+          </div>`;
+        });
+        html += '</div>';
+      });
+      rootFiles.forEach(f => {
+        const act = activeFile === f.path ? 'active' : '';
+        html += `<div class="file-item ${act}" onclick="openFileTab('${f.path}')" title="${f.path}">
+          <i class="${getFileIcon(f.name)}"></i> ${f.name}
+          <span class="delete-file" onclick="deleteFile('${f.path}', event)" title="Delete"><i class="fas fa-trash"></i></span>
+        </div>`;
+      });
+      fileTreeEl.innerHTML = html;
+    }
+
+    function toggleFolder(el) {
+      const ch = el.nextElementSibling;
+      const ico = el.querySelector('i');
+      if (ch.classList.contains('collapsed')) {
+        ch.classList.remove('collapsed');
+        ico.className = 'fas fa-folder-open';
+      } else {
+        ch.classList.add('collapsed');
+        ico.className = 'fas fa-folder';
+      }
+    }
+
+    function openFileTab(fp) {
+      if (!openTabs.includes(fp)) openTabs.push(fp);
+      activeFile = fp;
+      renderTabs();
+      loadFileInEditor(fp);
+      renderFileTree();
+    }
+
+    function closeTab(fp, e) {
+      e.stopPropagation();
+      openTabs = openTabs.filter(t => t !== fp);
+      if (activeFile === fp) activeFile = openTabs.length > 0 ? openTabs[openTabs.length - 1] : null;
+      renderTabs();
+      if (activeFile) loadFileInEditor(activeFile);
+      else { monacoContainer.style.display = 'none'; editorEmpty.style.display = 'flex'; }
+      renderFileTree();
+    }
+
+    function renderTabs() {
+      let html = '';
+      openTabs.forEach(fp => {
+        const name = fp.split('/').pop();
+        const act = fp === activeFile ? 'active' : '';
+        const fd = projectFiles.get(fp);
+        const mod = fd && fd.modified ? 'modified' : '';
+        html += `<div class="file-tab ${act} ${mod}" onclick="openFileTab('${fp}')">
+          <span class="modified-dot"></span>
+          <i class="${getFileIcon(name)}" style="font-size:0.7rem;"></i>
+          <span>${name}</span>
+          <span class="tab-close" onclick="closeTab('${fp}', event)">✕</span>
+        </div>`;
+      });
+      fileTabsEl.innerHTML = html;
+    }
+
+    function loadFileInEditor(fp) {
+      const fd = projectFiles.get(fp);
+      if (!fd || !monacoReady) return;
+      editorEmpty.style.display = 'none';
+      monacoContainer.style.display = 'block';
+
+      const lang = getMonacoLang(fp);
+      const model = monaco.editor.createModel(fd.code, lang);
+
+      // Dispose old model
+      const oldModel = monacoEditor.getModel();
+      monacoEditor.setModel(model);
+      if (oldModel) oldModel.dispose();
+
+      document.getElementById('status-lang').textContent = getLangLabel(fp);
+      document.getElementById('status-lines').textContent = `Ln ${model.getLineCount()}`;
+      monacoEditor.layout();
+      monacoEditor.focus();
+    }
+
+    function saveCurrentFile() {
+      if (!activeFile) return;
+      const fd = projectFiles.get(activeFile);
+      if (!fd) return;
+      fd.original = fd.code;
+      fd.modified = false;
+      renderTabs();
+      const btn = document.querySelector('.save-btn');
+      btn.innerHTML = '<i class="fas fa-check"></i> Saved!';
+      setTimeout(() => { btn.innerHTML = '<i class="fas fa-save"></i> Save'; }, 1500);
+    }
+
+    function downloadAllFiles() {
+      if (projectFiles.size === 0) return;
+      projectFiles.forEach((data, fp) => {
+        const blob = new Blob([data.code], { type: 'text/plain' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = fp.split('/').pop();
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+    }
+
+    // ========== NEW FILE MODAL ==========
+    function showNewFileModal() {
+      document.getElementById('new-file-modal').classList.remove('hidden');
+      const inp = document.getElementById('new-file-name');
+      inp.value = '';
+      inp.focus();
+    }
+    function hideNewFileModal() {
+      document.getElementById('new-file-modal').classList.add('hidden');
+    }
+    function createNewFile() {
+      const name = document.getElementById('new-file-name').value.trim();
+      if (!name) return;
+      addFileToProject(name, '', 'code');
+      hideNewFileModal();
+    }
+    document.getElementById('new-file-name').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') createNewFile();
+      if (e.key === 'Escape') hideNewFileModal();
+    });
+
+    // ========== CHAT RENDERING ==========
+    function renderMarkdown(text) {
+      const cbId = 'cb_' + Date.now();
+      let cbIdx = 0;
+      const cbs = [];
+      text = text.replace(/```(\w*)\n([\s\S]*?)```/g, (m, lang, code) => {
+        const id = `${cbId}_${cbIdx++}`;
+        cbs.push({ id, lang: lang || 'code', code: code.trimEnd() });
+        return `__CB_${id}__`;
+      });
+
+      text = text.replace(/`([^`]+)`/g,
+        '<code style="background:#2a2a4a;padding:2px 5px;border-radius:4px;font-size:0.82em;color:#c792ea;">$1</code>');
+      text = text.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
+
+      const lines = text.split("\n");
+      let inTable = false, result = [], tableRows = [];
+
+      for (const line of lines) {
+        const t = line.trim();
+        const cbM = t.match(/^__CB_(.+)__$/);
+        if (cbM) {
+          if (inTable) { result.push(buildTable(tableRows)); tableRows = []; inTable = false; }
+          const cb = cbs.find(c => c.id === cbM[1]);
+          if (cb) {
+            const esc = cb.code.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+            result.push(
+              `<div class="code-block"><div class="code-header"><span>${cb.lang}</span>` +
+              `<div class="code-header-actions">` +
+              `<button class="code-action-btn edit-btn" onclick="openInEditor('${cb.id}')"><i class="fas fa-pen"></i> Edit in Editor</button>` +
+              `<button class="code-action-btn" onclick="copyCode(this, '${cb.id}')"><i class="fas fa-copy"></i> Copy</button>` +
+              `</div></div><pre id="${cb.id}">${esc}</pre></div>`
+            );
+          }
+          continue;
+        }
+        if (t.startsWith("|") && t.endsWith("|")) {
+          if (t.replace(/[|\-\s]/g, "").length === 0) continue;
+          tableRows.push(t); inTable = true;
+        } else {
+          if (inTable) { result.push(buildTable(tableRows)); tableRows = []; inTable = false; }
+          const om = t.match(/^\[OPTIONS:\s*(.+)\]$/);
+          if (om) {
+            const opts = om[1].split("|").map(o => o.trim()).filter(Boolean);
+            let h = '<div class="options-container">';
+            opts.forEach(o => { h += `<button class="option-btn" onclick="selectOption(this, '${o.replace(/'/g,"\\'")}')">${o}</button>`; });
+            result.push(h + '</div>');
+          } else {
+            result.push(line);
+          }
+        }
+      }
+      if (inTable) result.push(buildTable(tableRows));
+
+      cbs.forEach(cb => { window._codeBlocks = window._codeBlocks || {}; window._codeBlocks[cb.id] = cb; });
+      return result.join("\n");
+    }
+
+    function buildTable(rows) {
+      let h = "<table>";
+      rows.forEach((r, i) => {
+        const cells = r.split("|").filter(c => c.trim() !== "");
+        const tag = i === 0 ? "th" : "td";
+        h += "<tr>" + cells.map(c => `<${tag}>${c.trim()}</${tag}>`).join("") + "</tr>";
+      });
+      return h + "</table>";
+    }
+
+    function copyCode(btn, id) {
+      const pre = document.getElementById(id);
+      navigator.clipboard.writeText(pre.textContent).then(() => {
+        btn.innerHTML = '<i class="fas fa-check"></i> Copied!';
+        setTimeout(() => { btn.innerHTML = '<i class="fas fa-copy"></i> Copy'; }, 2000);
+      });
+    }
+
+    function openInEditor(cbId) {
+      const cb = window._codeBlocks && window._codeBlocks[cbId];
+      if (!cb) return;
+      const pre = document.getElementById(cbId);
+      let filename = guessFilename(pre, cb.lang);
+      addFileToProject(filename, cb.code, cb.lang);
+    }
+
+    function guessFilename(preEl, lang) {
+      const parent = preEl.closest('.code-block');
+      if (parent) {
+        let el = parent.previousSibling;
+        // Walk up a few siblings to find filename
+        for (let i = 0; i < 3 && el; i++) {
+          if (el.textContent) {
+            const m = el.textContent.match(/([\w\-\.\/]+\.\w{1,5})/);
+            if (m && m[1].includes('.')) return m[1];
+          }
+          el = el.previousSibling;
+        }
+      }
+      const extMap = { javascript: 'js', python: 'py', html: 'html', css: 'css', json: 'json', typescript: 'ts', sql: 'sql', code: 'js' };
+      const ext = extMap[lang] || lang || 'txt';
+      return `file_${projectFiles.size + 1}.${ext}`;
+    }
+
+    function selectOption(btn, value) {
+      if (btn.classList.contains("selected")) {
+        btn.classList.remove("selected");
+        selectedOptions = selectedOptions.filter(v => v !== value);
+      } else {
+        btn.classList.add("selected");
+        selectedOptions.push(value);
+      }
+      userInput.value = selectedOptions.join(", ");
+      userInput.focus();
+    }
+
+    function addMessage(text, role) {
+      const w = chatContainer.querySelector(".welcome");
+      if (w) w.remove();
+      chatContainer.querySelectorAll(".option-btn:not(.selected)").forEach(b => {
+        b.classList.add("selected"); b.style.opacity = "0.4"; b.style.pointerEvents = "none";
+      });
+      selectedOptions = [];
+      const div = document.createElement("div");
+      div.className = `message ${role}`;
+      if (role === "assistant") div.innerHTML = renderMarkdown(text);
+      else div.textContent = text;
+      chatContainer.appendChild(div);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+
+    function showTyping() {
+      const d = document.createElement("div");
+      d.className = "typing"; d.id = "typing";
+      d.innerHTML = "<span></span><span></span><span></span>";
+      chatContainer.appendChild(d);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+    function hideTyping() { const e = document.getElementById("typing"); if (e) e.remove(); }
+
+    // ========== SEND ==========
+    async function sendMessage() {
+      const text = userInput.value.trim();
+      if (!text || isLoading) return;
+      addMessage(text, "user");
+      userInput.value = ""; userInput.style.height = "auto";
+      isLoading = true; sendBtn.disabled = true;
+      showTyping();
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text, sessionId }),
+        });
+        const data = await res.json();
+        hideTyping();
+        addMessage(data.error ? "Something went wrong. Please try again." : data.reply, "assistant");
+      } catch {
+        hideTyping();
+        addMessage("Connection error. Please try again.", "assistant");
+      }
+      isLoading = false; sendBtn.disabled = false; userInput.focus();
+    }
+
+    sendBtn.addEventListener("click", sendMessage);
+    userInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    });
+    userInput.addEventListener("input", () => {
+      userInput.style.height = "auto";
+      userInput.style.height = Math.min(userInput.scrollHeight, 100) + "px";
+    });
+
+    newChatBtn.addEventListener("click", async () => {
+      await fetch("/api/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId }),
+      });
+      sessionId = crypto.randomUUID();
+      projectFiles.clear(); openTabs = []; activeFile = null;
+      window._codeBlocks = {};
+      document.getElementById('file-count').textContent = '0 files';
+      renderFileTree(); renderTabs();
+      monacoContainer.style.display = 'none';
+      editorEmpty.style.display = 'flex';
+      if (monacoEditor) monacoEditor.setValue('');
+      chatContainer.innerHTML = `
+        <div class="welcome">
+          <h2>What do you want to build?</h2>
+          <p>Tell me your application idea and I'll ask the right questions, generate modules, and write production-ready code you can edit live.</p>
+        </div>`;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Page Builder — Project Module Architect</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="css/builder.css" />
+</head>
+<body>
+
+  <!-- HEADER -->
+  <div class="builder-header">
+    <div class="builder-header-left">
+      <a href="/" class="back-link"><i class="fas fa-arrow-left"></i> Back to Chat</a>
+      <h1><i class="fas fa-palette"></i> Page Builder</h1>
+    </div>
+    <div class="header-actions">
+      <button class="hdr-btn secondary" id="undo-btn" onclick="undo()" disabled title="Undo (Ctrl+Z)"><i class="fas fa-undo"></i></button>
+      <button class="hdr-btn secondary" id="redo-btn" onclick="redo()" disabled title="Redo (Ctrl+Y)"><i class="fas fa-redo"></i></button>
+      <button class="hdr-btn ai-gen" onclick="openAIGenerator()"><i class="fas fa-magic"></i> AI Generate</button>
+      <button class="hdr-btn clear" onclick="clearCanvas()"><i class="fas fa-trash-alt"></i> Clear</button>
+      <button class="hdr-btn preview" onclick="openPreview()"><i class="fas fa-eye"></i> Preview</button>
+      <button class="hdr-btn export" onclick="openExport()"><i class="fas fa-file-export"></i> Export HTML</button>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="builder-main">
+
+    <!-- LEFT: Component Palette -->
+    <div class="palette">
+      <div class="palette-header"><i class="fas fa-puzzle-piece"></i> Components</div>
+      <div class="palette-search">
+        <i class="fas fa-search"></i>
+        <input type="text" id="palette-search" placeholder="Search components..." oninput="filterPalette(this.value)" />
+      </div>
+      <div class="palette-list" id="palette-list"></div>
+    </div>
+
+    <!-- CENTER: Canvas -->
+    <div class="canvas-wrapper">
+      <div class="canvas-toolbar">
+        <span>Canvas</span>
+        <div class="device-btns">
+          <button class="device-btn active" data-device="desktop" onclick="setDevice('desktop',this)"><i class="fas fa-desktop"></i></button>
+          <button class="device-btn" data-device="tablet" onclick="setDevice('tablet',this)"><i class="fas fa-tablet-alt"></i></button>
+          <button class="device-btn" data-device="mobile" onclick="setDevice('mobile',this)"><i class="fas fa-mobile-alt"></i></button>
+        </div>
+        <span class="zoom-info" id="comp-count">0 components</span>
+      </div>
+      <div class="canvas-scroll">
+        <div class="canvas" id="canvas"
+          ondragover="onCanvasDragOver(event)"
+          ondragleave="onCanvasDragLeave(event)"
+          ondrop="onCanvasDrop(event)">
+          <div class="canvas-empty" id="canvas-empty">
+            <i class="fas fa-hand-pointer"></i>
+            <p>Drag components here to start building</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Properties Panel -->
+    <div class="properties-panel">
+      <div class="props-header">
+        <span><i class="fas fa-sliders-h"></i> Properties</span>
+        <span id="props-type"></span>
+      </div>
+      <div class="props-body" id="props-body">
+        <div class="props-empty">
+          <i class="fas fa-mouse-pointer"></i>
+          <p>Select a component on the canvas to edit its properties</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PREVIEW OVERLAY -->
+  <div class="preview-overlay" id="preview-overlay">
+    <button class="preview-close" onclick="closePreview()"><i class="fas fa-times"></i> Close Preview</button>
+    <iframe id="preview-iframe" style="width:100%;height:100%;border:none;"></iframe>
+  </div>
+
+  <!-- RESIZE TOOLTIP -->
+  <div class="resize-tooltip" id="resize-tooltip"></div>
+
+  <!-- HTMLBLOCK ELEMENT EDIT BAR -->
+  <div class="hb-edit-bar" id="hb-edit-bar">
+    <button class="hb-close" onclick="closeHBEdit()"><i class="fas fa-times"></i></button>
+    <div id="hb-edit-fields"></div>
+  </div>
+
+  <!-- AI GENERATOR MODAL -->
+  <div class="ai-modal-overlay" id="ai-modal">
+    <div class="ai-modal">
+      <div class="ai-modal-header">
+        <h3><i class="fas fa-magic"></i> AI Page Generator <span class="ai-badge">AI</span></h3>
+        <button class="modal-close" onclick="closeAIGenerator()"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="ai-modal-body">
+        <div>
+          <label><i class="fas fa-pen-fancy"></i> Describe your page idea</label>
+          <textarea id="ai-prompt" placeholder="e.g. Create a modern landing page for a SaaS product called 'CloudSync' with a hero section, feature cards in a 3-column grid, pricing table, testimonials, and a footer with newsletter signup..."></textarea>
+          <div class="ai-examples">
+            <span class="ai-example-chip" onclick="setAIPrompt('Landing page for a restaurant with menu, gallery, reservations form, and contact info')">Restaurant</span>
+            <span class="ai-example-chip" onclick="setAIPrompt('Portfolio website for a photographer with hero banner, image gallery carousel, about section, and contact form')">Portfolio</span>
+            <span class="ai-example-chip" onclick="setAIPrompt('SaaS landing page with hero section, 3-column feature grid, pricing cards, testimonials, FAQ section, and CTA footer')">SaaS Landing</span>
+            <span class="ai-example-chip" onclick="setAIPrompt('E-commerce product page with product image, title, price, description, add to cart button, reviews table, and related products grid')">Product Page</span>
+            <span class="ai-example-chip" onclick="setAIPrompt('Blog homepage with navigation, featured article hero, 3-column article grid with images, sidebar with categories list, and footer')">Blog</span>
+            <span class="ai-example-chip" onclick="setAIPrompt('Dashboard page with navigation bar, stats cards in 4-column grid, data table, and a chart placeholder section')">Dashboard</span>
+          </div>
+        </div>
+
+        <div class="ai-or-divider">OR</div>
+
+        <div>
+          <label><i class="fas fa-cloud-upload-alt"></i> Upload a design / screenshot</label>
+          <div class="ai-upload-zone" id="ai-upload-zone" onclick="document.getElementById('ai-file-input').click()">
+            <input type="file" id="ai-file-input" accept="image/*" onchange="handleImageUpload(event)" />
+            <div id="ai-upload-placeholder">
+              <i class="fas fa-image"></i>
+              <p>Click to upload or drag & drop</p>
+              <p class="upload-hint">PNG, JPG, WebP — max 4MB</p>
+            </div>
+            <div id="ai-upload-preview" style="display:none;">
+              <img id="ai-preview-img" src="" alt="Preview" />
+              <button class="remove-img" onclick="event.stopPropagation();removeUploadedImage()"><i class="fas fa-times"></i></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="ai-error" id="ai-error"></div>
+      </div>
+      <div class="ai-modal-footer">
+        <span id="ai-status" style="font-size:0.78rem;color:#a78bfa;display:none;margin-right:auto;display:flex;align-items:center;gap:6px;"></span>
+        <button class="ai-btn cancel" onclick="closeAIGenerator()">Cancel</button>
+        <button class="ai-btn generate" id="ai-generate-btn" onclick="generatePage()">
+          <div class="spinner"></div>
+          <span class="btn-text"><i class="fas fa-magic"></i> Generate Page</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EXPORT MODAL -->
+  <div class="modal-overlay" id="export-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3><i class="fas fa-file-export"></i> Export HTML</h3>
+        <button class="modal-close" onclick="closeExport()"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="modal-body">
+        <pre id="export-code"></pre>
+      </div>
+      <div class="modal-footer">
+        <button class="modal-btn close-btn" onclick="closeExport()">Close</button>
+        <button class="modal-btn copy" onclick="copyExport()"><i class="fas fa-copy"></i> Copy</button>
+        <button class="modal-btn download" onclick="downloadExport()"><i class="fas fa-download"></i> Download</button>
+      </div>
+    </div>
+  </div>
+  <script src="js/builder.js"></script>
+</body>
+</html>
