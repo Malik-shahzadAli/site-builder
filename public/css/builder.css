@@ -426,12 +426,24 @@
     }
     .comp-divider { padding: 8px 20px; }
     .comp-divider hr { border: none; height: 2px; background: #e5e7eb; }
-    .comp-container {
-      margin: 12px 20px; padding: 20px;
-      border: 2px dashed #d1d5db; border-radius: 8px;
-      min-height: 80px; background: #f9fafb;
+    /* Container wrappers — no outline on hover, only on select */
+    .comp-wrapper-container {
+      outline: none !important;
     }
-    .comp-container.drag-over { border-color: var(--purple); background: #f3f0ff; }
+    .comp-wrapper-container.selected {
+      outline: 2px solid var(--purple) !important;
+    }
+
+    .comp-container {
+      margin: 0; padding: 0;
+      border: none; border-radius: 0;
+      min-height: 40px; background: transparent;
+    }
+    .comp-container.container-empty {
+      border: 1px dashed #ccc; border-radius: 4px;
+      background: #fafafa; min-height: 60px;
+    }
+    .comp-container.drag-over { border: 1px dashed var(--purple); background: #f3f0ff; border-radius: 4px; }
     .comp-link { padding: 12px 20px; }
     .comp-link a {
       color: #7c3aed; text-decoration: underline;

@@ -42,6 +42,7 @@ const COMPONENTS = [
 let canvasComponents = [];
 let selectedId = null;
 let dragType = null;       // 'new' or 'reorder'
+let clipboard = null;      // copied component data
 let dragData = null;       // component type (new) or id (reorder)
 let idCounter = 0;
 
@@ -444,6 +445,90 @@ function deleteComponent(id) {
   saveState();
 }
 
+function copyComponent(id) {
+  const comp = findComponentById(id || selectedId);
+  if (!comp) return;
+  clipboard = JSON.parse(JSON.stringify(comp));
+  showToast('Copied! Click where you want to paste, then press Ctrl+V');
+  updatePasteUI();
+}
+
+function cutComponent(id) {
+  const comp = findComponentById(id || selectedId);
+  if (!comp) return;
+  clipboard = JSON.parse(JSON.stringify(comp));
+  pushUndo();
+  removeComponentById(comp.id);
+  if (selectedId === comp.id) { selectedId = null; renderProperties(); }
+  renderCanvas();
+  saveState();
+  showToast('Cut! Click where you want to paste, then press Ctrl+V');
+  updatePasteUI();
+}
+
+function pasteComponent() {
+  if (!clipboard) return;
+  pushUndo();
+  const clone = JSON.parse(JSON.stringify(clipboard));
+  assignNewIds(clone);
+
+  // If a component is selected, paste after it
+  if (selectedId) {
+    const inserted = insertAfter(selectedId, clone, canvasComponents);
+    if (!inserted) canvasComponents.push(clone);
+  } else {
+    // Paste at end of canvas
+    canvasComponents.push(clone);
+  }
+
+  selectedId = clone.id;
+  renderCanvas();
+  renderProperties();
+  saveState();
+  showToast('Pasted!');
+}
+
+function pasteComponentInto(containerId) {
+  if (!clipboard) return;
+  const container = findComponentById(containerId);
+  if (!container) return;
+  pushUndo();
+  const clone = JSON.parse(JSON.stringify(clipboard));
+  assignNewIds(clone);
+
+  if (container.children && Array.isArray(container.children[0])) {
+    // Grid/columns/row — paste into first cell
+    container.children[0].push(clone);
+  } else if (container.children) {
+    container.children.push(clone);
+  }
+
+  selectedId = clone.id;
+  renderCanvas();
+  renderProperties();
+  saveState();
+  showToast('Pasted inside container!');
+}
+
+function updatePasteUI() {
+  const pasteBtn = document.getElementById('paste-btn');
+  if (pasteBtn) pasteBtn.disabled = !clipboard;
+}
+
+function showToast(msg) {
+  let toast = document.getElementById('builder-toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'builder-toast';
+    toast.style.cssText = 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1e1e2e;color:#e0e0e0;padding:10px 24px;border-radius:8px;font-size:0.85rem;z-index:9999;border:1px solid #7c3aed;box-shadow:0 4px 16px rgba(0,0,0,0.4);transition:opacity 0.3s;pointer-events:none;';
+    document.body.appendChild(toast);
+  }
+  toast.textContent = msg;
+  toast.style.opacity = '1';
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => { toast.style.opacity = '0'; }, 2500);
+}
+
 function moveComponent(id, dir) {
   pushUndo();
   moveInList(id, dir, canvasComponents);
@@ -509,7 +594,8 @@ function countComponents(list) {
 
 function renderComponent(comp) {
   const wrapper = document.createElement('div');
-  wrapper.className = `canvas-component${comp.id === selectedId ? ' selected' : ''}`;
+  const isContainerType = ['container','row','row-3','row-4','row-sidebar','row-content','columns'].includes(comp.type);
+  wrapper.className = `canvas-component${comp.id === selectedId ? ' selected' : ''}${isContainerType ? ' comp-wrapper-container' : ''}`;
   wrapper.dataset.id = comp.id;
   wrapper.draggable = true;
   wrapper.onclick = (e) => { e.stopPropagation(); selectComponent(comp.id); };
@@ -532,6 +618,8 @@ function renderComponent(comp) {
   controls.innerHTML = `
     <button class="ctrl-btn" title="Move Up" onclick="event.stopPropagation();moveComponent('${comp.id}',-1)"><i class="fas fa-arrow-up"></i></button>
     <button class="ctrl-btn" title="Move Down" onclick="event.stopPropagation();moveComponent('${comp.id}',1)"><i class="fas fa-arrow-down"></i></button>
+    <button class="ctrl-btn" title="Copy (Ctrl+C)" onclick="event.stopPropagation();copyComponent('${comp.id}')" style="color:#60a5fa;"><i class="fas fa-copy"></i></button>
+    <button class="ctrl-btn" title="Cut (Ctrl+X)" onclick="event.stopPropagation();cutComponent('${comp.id}')" style="color:#f59e0b;"><i class="fas fa-cut"></i></button>
     <button class="ctrl-btn duplicate" title="Duplicate" onclick="event.stopPropagation();duplicateComponent('${comp.id}')"><i class="fas fa-clone"></i></button>
     <button class="ctrl-btn delete" title="Delete" onclick="event.stopPropagation();deleteComponent('${comp.id}')"><i class="fas fa-trash"></i></button>
   `;
@@ -595,6 +683,7 @@ function renderComponent(comp) {
       if (comp.children && comp.children.length > 0) {
         comp.children.forEach(ch => content.appendChild(renderComponent(ch)));
       } else {
+        content.classList.add('container-empty');
         content.innerHTML = '<p style="color:#aaa;text-align:center;font-size:13px;pointer-events:none;">Drop components here</p>';
       }
       break;
@@ -832,8 +921,25 @@ function buildInlineStyle(s) {
   if (s.fontSize) parts.push(`font-size:${s.fontSize}`);
   if (s.color) parts.push(`color:${s.color}`);
   if (s.backgroundColor) parts.push(`background-color:${s.backgroundColor}`);
-  if (s.padding) parts.push(`padding:${s.padding}`);
-  if (s.margin) parts.push(`margin:${s.margin}`);
+
+  // Padding: individual sides override shorthand
+  if (s.paddingTop || s.paddingRight || s.paddingBottom || s.paddingLeft) {
+    const pt = s.paddingTop || '0px', pr = s.paddingRight || '0px';
+    const pb = s.paddingBottom || '0px', pl = s.paddingLeft || '0px';
+    parts.push(`padding:${pt} ${pr} ${pb} ${pl}`);
+  } else if (s.padding) {
+    parts.push(`padding:${s.padding}`);
+  }
+
+  // Margin: individual sides override shorthand
+  if (s.marginTop || s.marginRight || s.marginBottom || s.marginLeft) {
+    const mt = s.marginTop || '0px', mr = s.marginRight || '0px';
+    const mb = s.marginBottom || '0px', ml = s.marginLeft || '0px';
+    parts.push(`margin:${mt} ${mr} ${mb} ${ml}`);
+  } else if (s.margin) {
+    parts.push(`margin:${s.margin}`);
+  }
+
   if (s.textAlign) parts.push(`text-align:${s.textAlign}`);
   if (s.width) parts.push(`width:${s.width}`);
   if (s.height) parts.push(`height:${s.height}`);
@@ -1009,10 +1115,27 @@ function renderProperties() {
   html += propColor('Background', 'backgroundColor', s.backgroundColor || '');
   html += propText('Font Size', 'fontSize', s.fontSize || '', 'e.g. 16px');
   html += propSelect('Text Align', 'textAlign', s.textAlign || '', [['','Default'],['left','Left'],['center','Center'],['right','Right']]);
+
+  // Padding (4-side)
+  html += `<div class="prop-row"><label>Padding</label></div>`;
   html += `<div class="prop-row-inline">`;
-  html += propText('Padding', 'padding', s.padding || '', 'e.g. 10px');
-  html += propText('Margin', 'margin', s.margin || '', 'e.g. 10px');
+  html += propText('Top', 'paddingTop', s.paddingTop || '', '0px');
+  html += propText('Right', 'paddingRight', s.paddingRight || '', '0px');
+  html += propText('Bottom', 'paddingBottom', s.paddingBottom || '', '0px');
+  html += propText('Left', 'paddingLeft', s.paddingLeft || '', '0px');
   html += `</div>`;
+  html += propText('All Sides', 'padding', s.padding || '', 'e.g. 10px or 10px 20px');
+
+  // Margin (4-side)
+  html += `<div class="prop-row"><label>Margin</label></div>`;
+  html += `<div class="prop-row-inline">`;
+  html += propText('Top', 'marginTop', s.marginTop || '', '0px');
+  html += propText('Right', 'marginRight', s.marginRight || '', '0px');
+  html += propText('Bottom', 'marginBottom', s.marginBottom || '', '0px');
+  html += propText('Left', 'marginLeft', s.marginLeft || '', '0px');
+  html += `</div>`;
+  html += propText('All Sides', 'margin', s.margin || '', 'e.g. 10px or 40px auto');
+
   html += `<div class="prop-row-inline">`;
   html += propText('Width', 'width', s.width || '', 'e.g. 100%');
   html += propText('Height', 'height_style', s.height || '', 'e.g. auto');
@@ -1066,7 +1189,7 @@ function updateProp(key, value) {
   if (!comp) return;
 
   // Style props
-  const stylePropKeys = ['fontSize','color','backgroundColor','padding','margin','textAlign','width','height_style','borderRadius'];
+  const stylePropKeys = ['fontSize','color','backgroundColor','padding','margin','textAlign','width','height_style','borderRadius','paddingTop','paddingRight','paddingBottom','paddingLeft','marginTop','marginRight','marginBottom','marginLeft'];
   if (stylePropKeys.includes(key)) {
     updateStyle(key === 'height_style' ? 'height' : key, value);
     return;
@@ -2352,6 +2475,21 @@ document.addEventListener('keydown', (e) => {
   if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
     e.preventDefault();
     deleteComponent(selectedId);
+  }
+  // Ctrl+C = Copy
+  if ((e.ctrlKey || e.metaKey) && e.key === 'c' && selectedId) {
+    e.preventDefault();
+    copyComponent(selectedId);
+  }
+  // Ctrl+X = Cut
+  if ((e.ctrlKey || e.metaKey) && e.key === 'x' && selectedId) {
+    e.preventDefault();
+    cutComponent(selectedId);
+  }
+  // Ctrl+V = Paste
+  if ((e.ctrlKey || e.metaKey) && e.key === 'v' && clipboard) {
+    e.preventDefault();
+    pasteComponent();
   }
 });
 
