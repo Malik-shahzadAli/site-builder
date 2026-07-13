@@ -194,7 +194,9 @@ function onCanvasDrop(e) {
       targetContainer.children = targetContainer.children || [];
       targetContainer.children.splice(dropIndex, 0, comp);
     } else {
-      canvasComponents.splice(dropIndex, 0, comp);
+      // Free canvas: drop exactly where the cursor is (like Word/PowerPoint)
+      placeAtCursor(comp, e, canvas);
+      canvasComponents.push(comp);
     }
   } else if (dragType === 'reorder') {
     const comp = removeComponentById(dragData);
@@ -214,17 +216,31 @@ function onCanvasDrop(e) {
   saveState();
 }
 
+// Place a component at the exact cursor position on the free canvas.
+function placeAtCursor(comp, e, canvas) {
+  const rect = canvas.getBoundingClientRect();
+  // Position relative to the canvas, accounting for any scroll inside it.
+  let x = e.clientX - rect.left + canvas.scrollLeft;
+  let y = e.clientY - rect.top + canvas.scrollTop;
+  // Keep the drop inside the canvas bounds.
+  x = Math.max(0, Math.round(x));
+  y = Math.max(0, Math.round(y));
+  comp.styles = comp.styles || {};
+  comp.styles.position = 'absolute';
+  comp.styles.left = x + 'px';
+  comp.styles.top = y + 'px';
+}
+
 function showDropIndicator(e) {
   clearDropIndicators();
-  const canvas = document.getElementById('canvas');
-  const children = [...canvas.querySelectorAll(':scope > .canvas-component')];
-
-  // Check if dropping into a container
+  // Free canvas: the insertion line only makes sense when dropping INTO a
+  // container (where child order matters). On the open canvas, elements land
+  // at the cursor, so never show the horizontal line there.
   const container = getDropContainerEl(e);
-  const targetChildren = container
-    ? [...container.querySelectorAll(':scope > .canvas-component')]
-    : children;
-  const targetEl = container || canvas;
+  if (!container) return;
+
+  const targetChildren = [...container.querySelectorAll(':scope > .canvas-component')];
+  const targetEl = container;
 
   let inserted = false;
   for (const child of targetChildren) {
@@ -287,8 +303,8 @@ function createComponent(type) {
     paragraph: { text: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.', styles: {} },
     button: { text: 'Click Me', styles: {} },
     image: { src: 'https://placehold.co/600x300/7c3aed/white?text=Image', alt: 'Image', styles: {} },
-    input: { label: '', placeholder: 'Enter text...', inputType: 'text', styles: {} },
-    textarea: { label: '', placeholder: 'Enter your message...', styles: {} },
+    input: { label: '', placeholder: 'Enter text...', inputType: 'text', styles: { width: '240px' } },
+    textarea: { label: '', placeholder: 'Enter your message...', styles: { width: '300px', height: '90px' } },
     divider: { styles: {} },
     container: { children: [], styles: {} },
     link: { text: 'Click this link', href: '#', styles: {} },
@@ -357,6 +373,202 @@ function createComponent(type) {
     columns: { children: [[], []], styles: {} },
   };
   return { id, type, ...defaults[type] };
+}
+
+// ========== AUTO LAYOUT ==========
+// When dropping on the main canvas, auto-generate a complete styled section
+function createAutoLayout(type) {
+  // Layout types drop as-is — they ARE layouts
+  const layoutTypes = ['container','row','row-3','row-4','row-sidebar','row-content','grid','grid3','grid4','columns','hero','nav','footer-simple','footer-columns','footer-cta','carousel','htmlblock','divider','spacer'];
+  if (layoutTypes.includes(type)) {
+    return createComponent(type);
+  }
+
+  // For content components — generate a full htmlblock section with complete inline CSS
+  const id = `comp_${++idCounter}`;
+  const templates = {
+
+    heading: {
+      label: 'Heading Section',
+      html: `<div style="padding:50px 20px;text-align:center;background:#ffffff;">
+  <h1 style="font-size:36px;font-weight:700;color:#1a1a2e;margin:0 0 12px 0;">Section Heading</h1>
+  <p style="font-size:18px;color:#6b7280;max-width:600px;margin:0 auto;line-height:1.6;">Add a description for this section. Click any text to edit it directly.</p>
+</div>`
+    },
+
+    paragraph: {
+      label: 'Text Section',
+      html: `<div style="padding:40px;max-width:800px;margin:0 auto;background:#ffffff;">
+  <p style="font-size:16px;line-height:1.8;color:#374151;margin:0;">Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris.</p>
+</div>`
+    },
+
+    button: {
+      label: 'CTA Section',
+      html: `<div style="padding:60px 20px;text-align:center;background:linear-gradient(135deg,#f8fafc,#eef2ff);">
+  <h2 style="font-size:30px;font-weight:700;color:#1a1a2e;margin:0 0 10px 0;">Ready to get started?</h2>
+  <p style="font-size:17px;color:#6b7280;margin:0 0 24px 0;">Join thousands of happy users today. No credit card required.</p>
+  <button style="padding:14px 40px;background:#7c3aed;color:#ffffff;border:none;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(124,58,237,0.3);">Get Started Free</button>
+  <p style="font-size:13px;color:#9ca3af;margin:12px 0 0 0;">Free 14-day trial • No setup fees</p>
+</div>`
+    },
+
+    image: {
+      label: 'Image Section',
+      html: `<div style="padding:40px 20px;background:#ffffff;">
+  <div style="max-width:900px;margin:0 auto;">
+    <img src="https://placehold.co/900x450/e2e8f0/475569?text=Featured+Image" style="width:100%;height:auto;border-radius:12px;display:block;box-shadow:0 4px 20px rgba(0,0,0,0.08);" />
+    <p style="text-align:center;font-size:14px;color:#9ca3af;margin:12px 0 0 0;">Image caption goes here</p>
+  </div>
+</div>`
+    },
+
+    input: {
+      label: 'Contact Form',
+      html: `<div style="padding:50px 20px;background:#f8fafc;">
+  <div style="max-width:480px;margin:0 auto;background:#ffffff;padding:36px;border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,0.06);">
+    <h3 style="font-size:24px;font-weight:700;color:#1a1a2e;margin:0 0 4px 0;text-align:center;">Contact Us</h3>
+    <p style="font-size:14px;color:#9ca3af;margin:0 0 24px 0;text-align:center;">Fill out the form and we'll get back to you</p>
+    <div style="margin-bottom:16px;">
+      <label style="display:block;font-size:14px;font-weight:500;color:#374151;margin-bottom:6px;">Full Name</label>
+      <input type="text" placeholder="Enter your name" style="width:100%;padding:12px 16px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;box-sizing:border-box;outline:none;" />
+    </div>
+    <div style="margin-bottom:16px;">
+      <label style="display:block;font-size:14px;font-weight:500;color:#374151;margin-bottom:6px;">Email Address</label>
+      <input type="email" placeholder="you@example.com" style="width:100%;padding:12px 16px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;box-sizing:border-box;outline:none;" />
+    </div>
+    <div style="margin-bottom:16px;">
+      <label style="display:block;font-size:14px;font-weight:500;color:#374151;margin-bottom:6px;">Phone Number</label>
+      <input type="tel" placeholder="+1 (555) 000-0000" style="width:100%;padding:12px 16px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;box-sizing:border-box;outline:none;" />
+    </div>
+    <div style="margin-bottom:20px;">
+      <label style="display:block;font-size:14px;font-weight:500;color:#374151;margin-bottom:6px;">Message</label>
+      <textarea placeholder="Type your message..." style="width:100%;padding:12px 16px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;min-height:100px;box-sizing:border-box;outline:none;resize:vertical;font-family:inherit;"></textarea>
+    </div>
+    <button style="width:100%;padding:14px;background:#7c3aed;color:#ffffff;border:none;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;">Send Message</button>
+  </div>
+</div>`
+    },
+
+    textarea: {
+      label: 'Message Form',
+      html: `<div style="padding:50px 20px;background:#f8fafc;">
+  <div style="max-width:520px;margin:0 auto;background:#ffffff;padding:36px;border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,0.06);">
+    <h3 style="font-size:24px;font-weight:700;color:#1a1a2e;margin:0 0 4px 0;text-align:center;">Send us a Message</h3>
+    <p style="font-size:14px;color:#9ca3af;margin:0 0 24px 0;text-align:center;">We'd love to hear from you</p>
+    <div style="display:flex;gap:12px;margin-bottom:16px;">
+      <div style="flex:1;">
+        <label style="display:block;font-size:14px;font-weight:500;color:#374151;margin-bottom:6px;">First Name</label>
+        <input type="text" placeholder="John" style="width:100%;padding:12px 16px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;box-sizing:border-box;outline:none;" />
+      </div>
+      <div style="flex:1;">
+        <label style="display:block;font-size:14px;font-weight:500;color:#374151;margin-bottom:6px;">Last Name</label>
+        <input type="text" placeholder="Doe" style="width:100%;padding:12px 16px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;box-sizing:border-box;outline:none;" />
+      </div>
+    </div>
+    <div style="margin-bottom:16px;">
+      <label style="display:block;font-size:14px;font-weight:500;color:#374151;margin-bottom:6px;">Email</label>
+      <input type="email" placeholder="john@example.com" style="width:100%;padding:12px 16px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;box-sizing:border-box;outline:none;" />
+    </div>
+    <div style="margin-bottom:16px;">
+      <label style="display:block;font-size:14px;font-weight:500;color:#374151;margin-bottom:6px;">Subject</label>
+      <input type="text" placeholder="How can we help?" style="width:100%;padding:12px 16px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;box-sizing:border-box;outline:none;" />
+    </div>
+    <div style="margin-bottom:20px;">
+      <label style="display:block;font-size:14px;font-weight:500;color:#374151;margin-bottom:6px;">Message</label>
+      <textarea placeholder="Type your message here..." style="width:100%;padding:12px 16px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;min-height:120px;box-sizing:border-box;outline:none;resize:vertical;font-family:inherit;"></textarea>
+    </div>
+    <button style="width:100%;padding:14px;background:#2563eb;color:#ffffff;border:none;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;">Send Message</button>
+  </div>
+</div>`
+    },
+
+    link: {
+      label: 'Links Section',
+      html: `<div style="padding:30px 20px;background:#ffffff;display:flex;justify-content:center;gap:32px;flex-wrap:wrap;">
+  <a href="#" style="color:#7c3aed;font-size:16px;text-decoration:none;font-weight:500;">Home</a>
+  <a href="#" style="color:#7c3aed;font-size:16px;text-decoration:none;font-weight:500;">About</a>
+  <a href="#" style="color:#7c3aed;font-size:16px;text-decoration:none;font-weight:500;">Services</a>
+  <a href="#" style="color:#7c3aed;font-size:16px;text-decoration:none;font-weight:500;">Portfolio</a>
+  <a href="#" style="color:#7c3aed;font-size:16px;text-decoration:none;font-weight:500;">Contact</a>
+</div>`
+    },
+
+    list: {
+      label: 'Features List',
+      html: `<div style="padding:50px 20px;background:#ffffff;">
+  <div style="max-width:700px;margin:0 auto;">
+    <h2 style="font-size:28px;font-weight:700;color:#1a1a2e;margin:0 0 8px 0;text-align:center;">Why Choose Us</h2>
+    <p style="font-size:16px;color:#6b7280;margin:0 0 32px 0;text-align:center;">Everything you need to succeed</p>
+    <div style="display:flex;flex-direction:column;gap:16px;">
+      <div style="display:flex;align-items:flex-start;gap:16px;padding:16px;background:#f8fafc;border-radius:10px;">
+        <div style="width:40px;height:40px;background:#7c3aed;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;"><i class="fas fa-check" style="color:white;font-size:16px;"></i></div>
+        <div><h4 style="font-size:16px;font-weight:600;color:#1a1a2e;margin:0 0 4px 0;">Fast & Reliable</h4><p style="font-size:14px;color:#6b7280;margin:0;line-height:1.5;">Lightning-fast performance with 99.9% uptime guarantee.</p></div>
+      </div>
+      <div style="display:flex;align-items:flex-start;gap:16px;padding:16px;background:#f8fafc;border-radius:10px;">
+        <div style="width:40px;height:40px;background:#2563eb;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;"><i class="fas fa-shield-alt" style="color:white;font-size:16px;"></i></div>
+        <div><h4 style="font-size:16px;font-weight:600;color:#1a1a2e;margin:0 0 4px 0;">Secure by Default</h4><p style="font-size:14px;color:#6b7280;margin:0;line-height:1.5;">Enterprise-grade security with end-to-end encryption.</p></div>
+      </div>
+      <div style="display:flex;align-items:flex-start;gap:16px;padding:16px;background:#f8fafc;border-radius:10px;">
+        <div style="width:40px;height:40px;background:#10b981;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;"><i class="fas fa-headset" style="color:white;font-size:16px;"></i></div>
+        <div><h4 style="font-size:16px;font-weight:600;color:#1a1a2e;margin:0 0 4px 0;">24/7 Support</h4><p style="font-size:14px;color:#6b7280;margin:0;line-height:1.5;">Round-the-clock support from our expert team.</p></div>
+      </div>
+    </div>
+  </div>
+</div>`
+    },
+
+    table: {
+      label: 'Pricing Table',
+      html: `<div style="padding:50px 20px;background:#f8fafc;">
+  <h2 style="font-size:28px;font-weight:700;color:#1a1a2e;margin:0 0 8px 0;text-align:center;">Pricing Plans</h2>
+  <p style="font-size:16px;color:#6b7280;margin:0 0 32px 0;text-align:center;">Choose the plan that's right for you</p>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:20px;max-width:900px;margin:0 auto;">
+    <div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:28px;text-align:center;">
+      <h3 style="font-size:18px;font-weight:600;color:#6b7280;margin:0 0 8px 0;">Starter</h3>
+      <div style="font-size:40px;font-weight:700;color:#1a1a2e;margin:0 0 4px 0;">$9<span style="font-size:16px;font-weight:400;color:#9ca3af;">/mo</span></div>
+      <p style="font-size:14px;color:#9ca3af;margin:0 0 20px 0;">For individuals</p>
+      <div style="text-align:left;margin-bottom:20px;font-size:14px;color:#374151;line-height:2.2;">✓ 5 Projects<br/>✓ 10GB Storage<br/>✓ Email Support<br/>✗ Custom Domain</div>
+      <button style="width:100%;padding:12px;background:#ffffff;color:#7c3aed;border:2px solid #7c3aed;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;">Choose Plan</button>
+    </div>
+    <div style="background:#7c3aed;border-radius:12px;padding:28px;text-align:center;color:white;transform:scale(1.05);box-shadow:0 8px 30px rgba(124,58,237,0.3);">
+      <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;margin:0 0 8px 0;opacity:0.8;">Most Popular</div>
+      <h3 style="font-size:18px;font-weight:600;margin:0 0 8px 0;">Professional</h3>
+      <div style="font-size:40px;font-weight:700;margin:0 0 4px 0;">$29<span style="font-size:16px;font-weight:400;opacity:0.7;">/mo</span></div>
+      <p style="font-size:14px;opacity:0.7;margin:0 0 20px 0;">For teams</p>
+      <div style="text-align:left;margin-bottom:20px;font-size:14px;line-height:2.2;opacity:0.9;">✓ 50 Projects<br/>✓ 100GB Storage<br/>✓ Priority Support<br/>✓ Custom Domain</div>
+      <button style="width:100%;padding:12px;background:#ffffff;color:#7c3aed;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;">Choose Plan</button>
+    </div>
+    <div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:28px;text-align:center;">
+      <h3 style="font-size:18px;font-weight:600;color:#6b7280;margin:0 0 8px 0;">Enterprise</h3>
+      <div style="font-size:40px;font-weight:700;color:#1a1a2e;margin:0 0 4px 0;">$99<span style="font-size:16px;font-weight:400;color:#9ca3af;">/mo</span></div>
+      <p style="font-size:14px;color:#9ca3af;margin:0 0 20px 0;">For organizations</p>
+      <div style="text-align:left;margin-bottom:20px;font-size:14px;color:#374151;line-height:2.2;">✓ Unlimited Projects<br/>✓ 1TB Storage<br/>✓ 24/7 Support<br/>✓ Custom Domain</div>
+      <button style="width:100%;padding:12px;background:#ffffff;color:#7c3aed;border:2px solid #7c3aed;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;">Choose Plan</button>
+    </div>
+  </div>
+</div>`
+    },
+
+    video: {
+      label: 'Video Section',
+      html: `<div style="padding:60px 20px;background:#0f0f1a;text-align:center;">
+  <h2 style="font-size:28px;font-weight:700;color:#ffffff;margin:0 0 8px 0;">See It In Action</h2>
+  <p style="font-size:16px;color:#9ca3af;margin:0 0 28px 0;">Watch our quick demo video</p>
+  <div style="max-width:750px;margin:0 auto;border-radius:12px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,0.4);">
+    <iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ" style="width:100%;height:420px;border:none;display:block;"></iframe>
+  </div>
+</div>`
+    }
+  };
+
+  const template = templates[type];
+  if (template) {
+    return { id, type: 'htmlblock', label: template.label, html: template.html, styles: {} };
+  }
+
+  // Fallback — bare component
+  return createComponent(type);
 }
 
 // ========== COMPONENT HELPERS ==========
@@ -602,10 +814,30 @@ function renderComponent(comp) {
   wrapper.ondragstart = (e) => onComponentDragStart(e, comp.id);
   wrapper.ondragend = (e) => onComponentDragEnd(e, comp.id);
 
-  // Apply size styles on wrapper for resize
+  // Apply size and position styles on wrapper
   const ws = comp.styles || {};
   if (ws.width) { wrapper.style.width = ws.width; wrapper.style.maxWidth = ws.width; }
   if (ws.height) wrapper.style.height = ws.height;
+
+  // Free position mode
+  if (ws.position === 'absolute') {
+    wrapper.style.position = 'absolute';
+    if (ws.top) wrapper.style.top = ws.top;
+    if (ws.left) wrapper.style.left = ws.left;
+    if (ws.right) wrapper.style.right = ws.right;
+    if (ws.bottom) wrapper.style.bottom = ws.bottom;
+    if (ws.zIndex) wrapper.style.zIndex = ws.zIndex;
+    wrapper.draggable = false; // disable reorder drag for free-positioned
+    wrapper.classList.add('free-position');
+    wrapper.style.cursor = 'move';
+    // Word-like: grab anywhere on the element body to move it.
+    wrapper.addEventListener('mousedown', (e) => {
+      // Ignore drags that start on resize handles, controls, or editable fields.
+      if (e.target.closest('.resize-handle-r,.resize-handle-b,.resize-handle-br,.component-controls,.move-handle,input,textarea,select,a,button')) return;
+      if (e.button !== 0) return;
+      startFreeMove(e, comp.id);
+    });
+  }
 
   const label = document.createElement('div');
   label.className = 'component-label';
@@ -641,9 +873,21 @@ function renderComponent(comp) {
   resizeBR.onmousedown = (e) => { e.stopPropagation(); startResize(e, comp.id, 'br'); };
   wrapper.appendChild(resizeBR);
 
+  // Move handle for free-positioned components
+  if (ws.position === 'absolute') {
+    const moveHandle = document.createElement('div');
+    moveHandle.className = 'move-handle';
+    moveHandle.title = 'Drag to move';
+    moveHandle.innerHTML = '<i class="fas fa-arrows-alt"></i>';
+    moveHandle.onmousedown = (e) => { e.stopPropagation(); startFreeMove(e, comp.id); };
+    wrapper.appendChild(moveHandle);
+  }
+
   const content = document.createElement('div');
   const s = comp.styles || {};
-  const styleStr = buildInlineStyle(s);
+  // Position lives on the wrapper — never on the content, or it detaches
+  // from flow and the wrapper collapses to zero size.
+  const styleStr = buildInlineStyle(s, false);
   content.setAttribute('style', styleStr);
 
   switch (comp.type) {
@@ -657,7 +901,7 @@ function renderComponent(comp) {
       break;
     case 'button':
       content.className = 'comp-button';
-      content.innerHTML = `<button style="${styleStr}">${comp.text}</button>`;
+      content.innerHTML = `<button style="${buildButtonStyle(s)}">${comp.text}</button>`;
       break;
     case 'image':
       content.className = 'comp-image';
@@ -916,7 +1160,22 @@ function onColumnDrop(e, columnsComp, colIndex) {
   renderCanvas(); saveState();
 }
 
-function buildInlineStyle(s) {
+// Build styles for the button element only (color, bg, radius, fontSize, width)
+function buildButtonStyle(s) {
+  let parts = [];
+  if (s.fontSize) parts.push(`font-size:${s.fontSize}`);
+  if (s.color) parts.push(`color:${s.color}`);
+  if (s.backgroundColor) parts.push(`background-color:${s.backgroundColor}`);
+  if (s.borderRadius) parts.push(`border-radius:${s.borderRadius}`);
+  if (s.width) parts.push(`width:${s.width}`);
+  if (s.height) parts.push(`height:${s.height}`);
+  return parts.join(';');
+}
+
+// includePosition: emit position/top/left/... In the builder these live on the
+// wrapper (not the content), so canvas rendering passes false. The export has no
+// separate wrapper, so the element carries them itself — pass true (default).
+function buildInlineStyle(s, includePosition = true) {
   let parts = [];
   if (s.fontSize) parts.push(`font-size:${s.fontSize}`);
   if (s.color) parts.push(`color:${s.color}`);
@@ -941,9 +1200,22 @@ function buildInlineStyle(s) {
   }
 
   if (s.textAlign) parts.push(`text-align:${s.textAlign}`);
-  if (s.width) parts.push(`width:${s.width}`);
-  if (s.height) parts.push(`height:${s.height}`);
   if (s.borderRadius) parts.push(`border-radius:${s.borderRadius}`);
+
+  // Size + position — on the canvas these live on the wrapper (so the content
+  // fills it and stays resizable); in the export the element is standalone and
+  // must carry them itself.
+  if (includePosition) {
+    if (s.width) parts.push(`width:${s.width}`);
+    if (s.height) parts.push(`height:${s.height}`);
+    if (s.position) parts.push(`position:${s.position}`);
+    if (s.top) parts.push(`top:${s.top}`);
+    if (s.left) parts.push(`left:${s.left}`);
+    if (s.right) parts.push(`right:${s.right}`);
+    if (s.bottom) parts.push(`bottom:${s.bottom}`);
+    if (s.zIndex) parts.push(`z-index:${s.zIndex}`);
+  }
+
   return parts.join(';');
 }
 
@@ -1143,6 +1415,25 @@ function renderProperties() {
   html += propText('Border Radius', 'borderRadius', s.borderRadius || '', 'e.g. 8px');
   html += '</div>';
 
+  // Position section
+  html += `<div class="prop-group"><div class="prop-group-title">Position</div>`;
+  html += propSelect('Mode', 'position', s.position || '', [['','Normal (flow)'],['absolute','Free Position'],['relative','Relative']]);
+  if (s.position === 'absolute' || s.position === 'relative') {
+    html += `<div class="prop-row-inline">`;
+    html += propText('Top', 'top', s.top || '', 'e.g. 50px');
+    html += propText('Left', 'left', s.left || '', 'e.g. 100px');
+    html += `</div>`;
+    html += `<div class="prop-row-inline">`;
+    html += propText('Right', 'right', s.right || '', 'auto');
+    html += propText('Bottom', 'bottom', s.bottom || '', 'auto');
+    html += `</div>`;
+    html += propText('Z-Index', 'zIndex', s.zIndex || '', 'e.g. 10');
+  }
+  if (s.position === 'absolute') {
+    html += `<div class="prop-row"><label style="font-size:0.68rem;color:#10b981;"><i class="fas fa-arrows-alt"></i> Drag this component on the canvas to move it freely</label></div>`;
+  }
+  html += '</div>';
+
   body.innerHTML = html;
 }
 
@@ -1189,7 +1480,7 @@ function updateProp(key, value) {
   if (!comp) return;
 
   // Style props
-  const stylePropKeys = ['fontSize','color','backgroundColor','padding','margin','textAlign','width','height_style','borderRadius','paddingTop','paddingRight','paddingBottom','paddingLeft','marginTop','marginRight','marginBottom','marginLeft'];
+  const stylePropKeys = ['fontSize','color','backgroundColor','padding','margin','textAlign','width','height_style','borderRadius','paddingTop','paddingRight','paddingBottom','paddingLeft','marginTop','marginRight','marginBottom','marginLeft','position','top','left','right','bottom','zIndex'];
   if (stylePropKeys.includes(key)) {
     updateStyle(key === 'height_style' ? 'height' : key, value);
     return;
@@ -1310,12 +1601,31 @@ function downloadExport() {
 }
 
 // ========== HTML GENERATION ==========
+// Measure how tall the free-canvas page needs to be from the live layout,
+// so the exported page reserves room for absolutely-positioned elements.
+function computeCanvasHeight() {
+  const canvas = document.getElementById('canvas');
+  if (!canvas) return 600;
+  let maxBottom = 0;
+  canvas.querySelectorAll(':scope > .canvas-component').forEach(el => {
+    maxBottom = Math.max(maxBottom, el.offsetTop + el.offsetHeight);
+  });
+  return Math.max(600, Math.ceil(maxBottom) + 40);
+}
+
+// Wrap the page in a centered, positioned canvas so absolute coordinates
+// render the same way they look in the builder.
+function wrapCanvas(inner) {
+  const h = computeCanvasHeight();
+  return `<div class="fc-canvas" style="position:relative;max-width:1200px;margin:0 auto;min-height:${h}px;">\n    ${inner}\n  </div>`;
+}
+
 function generateCleanHTML(forPreview) {
-  return canvasComponents.map(c => generateComponentHTML(c)).join('\n');
+  return wrapCanvas(canvasComponents.map(c => generateComponentHTML(c)).join('\n'));
 }
 
 function generateFullHTML() {
-  let body = canvasComponents.map(c => generateComponentHTML(c)).join('\n    ');
+  let body = wrapCanvas(canvasComponents.map(c => generateComponentHTML(c)).join('\n    '));
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1590,6 +1900,22 @@ function generateFullHTML() {
       transition: background 0.2s;
     }
     .carousel-dot.active { background: #7c3aed; }
+
+    /* Free-canvas: elements placed at exact coordinates carry position:absolute
+       inline. Cancel the default tag margins/widths that would otherwise shift
+       or stretch them, so the page matches the builder 1:1. Scoped to positioned
+       elements only, so flowing (AI-cloned) sections are left untouched. */
+    .fc-canvas > [style*="position:absolute"] { margin: 0 !important; }
+    /* Text tags: builder shows them without the flow padding, so match here. */
+    .fc-canvas > h1[style*="position:absolute"], .fc-canvas > h2[style*="position:absolute"],
+    .fc-canvas > h3[style*="position:absolute"], .fc-canvas > h4[style*="position:absolute"],
+    .fc-canvas > h5[style*="position:absolute"], .fc-canvas > h6[style*="position:absolute"],
+    .fc-canvas > p[style*="position:absolute"] { padding: 0; }
+    /* Don't let the global full-width input rule stretch positioned fields;
+       their own inline width (set on drop / resize) takes over. */
+    .fc-canvas > input[style*="position:absolute"],
+    .fc-canvas > textarea[style*="position:absolute"],
+    .fc-canvas > select[style*="position:absolute"] { width: auto; }
   </style>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
 </head>
@@ -1844,6 +2170,7 @@ function clearCanvas() {
 
 // ========== AI PAGE GENERATOR ==========
 let uploadedImageBase64 = null;
+let capturedSiteData = null;
 
 function openAIGenerator() {
   document.getElementById('ai-modal').classList.add('active');
@@ -1878,12 +2205,82 @@ function handleImageUpload(event) {
   reader.readAsDataURL(file);
 }
 
+// ========== URL SCREENSHOT FETCH ==========
+async function fetchSiteScreenshot() {
+  const urlInput = document.getElementById('ai-url-input');
+  const statusEl = document.getElementById('ai-url-status');
+  const fetchBtn = document.getElementById('ai-url-fetch-btn');
+  const url = urlInput.value.trim();
+
+  if (!url) {
+    statusEl.className = 'ai-url-status error';
+    statusEl.textContent = 'Please enter a URL.';
+    return;
+  }
+
+  // Basic URL validation
+  try { new URL(url); } catch {
+    statusEl.className = 'ai-url-status error';
+    statusEl.textContent = 'Please enter a valid URL (e.g. https://example.com)';
+    return;
+  }
+
+  fetchBtn.disabled = true;
+  statusEl.className = 'ai-url-status loading';
+  statusEl.innerHTML = '<div class="spinner" style="width:12px;height:12px;border:2px solid rgba(167,139,250,0.3);border-top-color:#a78bfa;border-radius:50%;animation:spin 0.7s linear infinite;display:inline-block;"></div> Capturing screenshot...';
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 60000);
+    const res = await fetch('/api/screenshot', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+
+    const data = await res.json();
+
+    if (data.error) {
+      statusEl.className = 'ai-url-status error';
+      statusEl.textContent = data.error;
+      fetchBtn.disabled = false;
+      return;
+    }
+
+    // Set the screenshot — use preview for display, full image for AI
+    uploadedImageBase64 = data.image;
+    capturedSiteData = data.siteData || null;
+    document.getElementById('ai-preview-img').src = data.preview || data.image;
+    document.getElementById('ai-upload-placeholder').style.display = 'none';
+    document.getElementById('ai-upload-preview').style.display = 'block';
+    document.getElementById('ai-upload-zone').classList.add('has-image');
+
+    const sectionCount = capturedSiteData ? capturedSiteData.sections.length : 0;
+    statusEl.className = 'ai-url-status success';
+    statusEl.innerHTML = `<i class="fas fa-check-circle"></i> Captured! ${sectionCount} sections extracted. Click "Generate Page" to clone.`;
+
+  } catch (err) {
+    statusEl.className = 'ai-url-status error';
+    statusEl.textContent = 'Failed to capture screenshot. Please try again.';
+  }
+
+  fetchBtn.disabled = false;
+}
+
 function removeUploadedImage() {
   uploadedImageBase64 = null;
+  capturedSiteData = null;
   document.getElementById('ai-file-input').value = '';
   document.getElementById('ai-upload-placeholder').style.display = '';
   document.getElementById('ai-upload-preview').style.display = 'none';
   document.getElementById('ai-upload-zone').classList.remove('has-image');
+  // Clear URL input too
+  const urlInput = document.getElementById('ai-url-input');
+  if (urlInput) urlInput.value = '';
+  const urlStatus = document.getElementById('ai-url-status');
+  if (urlStatus) { urlStatus.className = 'ai-url-status'; urlStatus.textContent = ''; }
 }
 
 function showAIError(msg) {
@@ -1926,11 +2323,16 @@ async function generatePage() {
   }
 
   try {
+    const controller = new AbortController();
+    const fetchTimeout = setTimeout(() => controller.abort(), 120000); // 2 min timeout
+
     const res = await fetch('/api/generate-page', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, image }),
+      body: JSON.stringify({ prompt, image, siteData: capturedSiteData }),
+      signal: controller.signal,
     });
+    clearTimeout(fetchTimeout);
 
     if (image) setAIStatus('Step 2/2: Building components...');
 
@@ -1943,6 +2345,16 @@ async function generatePage() {
       setAIStatus('');
       return;
     }
+
+    if (!data.components || data.components.length === 0) {
+      showAIError('AI returned empty components. Please try again with a different prompt or URL.');
+      btn.classList.remove('loading');
+      btn.disabled = false;
+      setAIStatus('');
+      return;
+    }
+
+    console.log('AI generated', data.components.length, 'components:', data.components.map(c => c.type + ':' + (c.label || '')));
 
     setAIStatus('Rendering on canvas...');
 
@@ -1964,7 +2376,8 @@ async function generatePage() {
     }, 300);
 
   } catch (err) {
-    showAIError('Connection error. Please try again.');
+    console.error('Generate page error:', err);
+    showAIError(err.name === 'AbortError' ? 'Request timed out. Please try again.' : 'Connection error: ' + err.message);
     setAIStatus('');
   }
 
@@ -2364,6 +2777,166 @@ function updateCarouselTrack(cid, comp, index) {
     dotsContainer.querySelectorAll('.carousel-dot').forEach((dot, i) => {
       dot.classList.toggle('active', i === index);
     });
+  }
+}
+
+// ========== FREE MOVE ==========
+let freeMoveState = null;
+
+function startFreeMove(e, compId) {
+  e.preventDefault();
+  const comp = findComponentById(compId);
+  if (!comp) return;
+  const wrapperEl = document.querySelector(`[data-id="${compId}"]`);
+  if (!wrapperEl) return;
+
+  const canvas = document.getElementById('canvas');
+  const canvasRect = canvas.getBoundingClientRect();
+
+  // Select the element being grabbed so its handles/props show.
+  if (selectedId !== compId) selectComponent(compId);
+
+  const startLeft = parseInt(wrapperEl.style.left) || 0;
+  const startTop = parseInt(wrapperEl.style.top) || 0;
+
+  freeMoveState = {
+    compId,
+    el: wrapperEl,
+    canvas,
+    canvasRect,
+    startX: e.clientX,
+    startY: e.clientY,
+    startLeft,
+    startTop,
+    curLeft: startLeft,
+    curTop: startTop,
+    w: wrapperEl.offsetWidth,
+    h: wrapperEl.offsetHeight,
+    // Snapshot the other elements' edges once — they don't move during the drag.
+    sibs: siblingEdges(canvas, compId),
+    moved: false,
+  };
+
+  document.addEventListener('mousemove', onFreeMove);
+  document.addEventListener('mouseup', onFreeMoveEnd);
+  document.body.style.userSelect = 'none';
+}
+
+const SNAP_THRESHOLD = 6; // px within which edges/centers snap and a guide shows
+
+function onFreeMove(e) {
+  if (!freeMoveState) return;
+  const { el, canvas, startX, startY, startLeft, startTop, w, h, sibs } = freeMoveState;
+  const dx = e.clientX - startX;
+  const dy = e.clientY - startY;
+  // Only start moving (and snapshot undo) once the cursor actually travels.
+  if (!freeMoveState.moved) {
+    if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+    freeMoveState.moved = true;
+    pushUndo();
+    document.body.style.cursor = 'move';
+  }
+
+  let L = Math.max(0, startLeft + dx);
+  let T = Math.max(0, startTop + dy);
+
+  // Alignment snapping: compare the dragged element's left/center/right edges
+  // to every sibling's, and its top/middle/bottom likewise. Snap to the nearest
+  // within the threshold and remember the matched coordinate to draw a guide.
+  const guideXs = [], guideYs = [];
+  const xEdges = [[0, 'l'], [w / 2, 'c'], [w, 'r']];   // offset from L
+  const yEdges = [[0, 't'], [h / 2, 'm'], [h, 'b']];   // offset from T
+
+  let bestX = { diff: SNAP_THRESHOLD + 1, L: null, guide: null };
+  let bestY = { diff: SNAP_THRESHOLD + 1, T: null, guide: null };
+  for (const s of sibs) {
+    for (const se of [s.left, s.cx, s.right]) {
+      for (const [off] of xEdges) {
+        const diff = Math.abs(L + off - se);
+        if (diff <= SNAP_THRESHOLD && diff < bestX.diff) bestX = { diff, L: se - off, guide: se };
+      }
+    }
+    for (const se of [s.top, s.cy, s.bottom]) {
+      for (const [off] of yEdges) {
+        const diff = Math.abs(T + off - se);
+        if (diff <= SNAP_THRESHOLD && diff < bestY.diff) bestY = { diff, T: se - off, guide: se };
+      }
+    }
+  }
+  if (bestX.L !== null) { L = Math.max(0, Math.round(bestX.L)); guideXs.push(bestX.guide); }
+  if (bestY.T !== null) { T = Math.max(0, Math.round(bestY.T)); guideYs.push(bestY.guide); }
+
+  el.style.left = L + 'px';
+  el.style.top = T + 'px';
+  freeMoveState.curLeft = L;
+  freeMoveState.curTop = T;
+
+  showAlignGuides(canvas, guideXs, guideYs);
+
+  // Show position tooltip
+  const tooltip = document.getElementById('resize-tooltip');
+  tooltip.textContent = `x: ${L}px  y: ${T}px`;
+  tooltip.style.left = (e.clientX + 14) + 'px';
+  tooltip.style.top = (e.clientY + 14) + 'px';
+  tooltip.classList.add('visible');
+}
+
+// Collect the edges/centers of every top-level element except the dragged one.
+function siblingEdges(canvas, excludeId) {
+  const out = [];
+  canvas.querySelectorAll(':scope > .canvas-component').forEach(el => {
+    if (el.dataset.id === excludeId) return;
+    const l = el.offsetLeft, t = el.offsetTop, wd = el.offsetWidth, ht = el.offsetHeight;
+    out.push({ left: l, top: t, right: l + wd, bottom: t + ht, cx: l + wd / 2, cy: t + ht / 2 });
+  });
+  return out;
+}
+
+// Draw pink alignment guides at the given x (vertical) / y (horizontal) coords.
+function showAlignGuides(canvas, xs, ys) {
+  clearAlignGuides();
+  xs.forEach(x => {
+    const g = document.createElement('div');
+    g.className = 'align-guide align-guide-v';
+    g.style.left = x + 'px';
+    canvas.appendChild(g);
+  });
+  ys.forEach(y => {
+    const g = document.createElement('div');
+    g.className = 'align-guide align-guide-h';
+    g.style.top = y + 'px';
+    canvas.appendChild(g);
+  });
+}
+
+function clearAlignGuides() {
+  document.querySelectorAll('.align-guide').forEach(el => el.remove());
+}
+
+function onFreeMoveEnd(e) {
+  if (!freeMoveState) return;
+  const { compId, curLeft, curTop, moved } = freeMoveState;
+  const comp = findComponentById(compId);
+  if (moved && comp) {
+    // Persist the snapped position that was applied during the drag.
+    comp.styles = comp.styles || {};
+    comp.styles.top = curTop + 'px';
+    comp.styles.left = curLeft + 'px';
+  }
+
+  freeMoveState = null;
+  document.removeEventListener('mousemove', onFreeMove);
+  document.removeEventListener('mouseup', onFreeMoveEnd);
+  document.body.style.cursor = '';
+  document.body.style.userSelect = '';
+  clearAlignGuides();
+  document.getElementById('resize-tooltip').classList.remove('visible');
+
+  // Only re-render / save when an actual move happened; a plain click just selects.
+  if (moved) {
+    renderCanvas();
+    renderProperties();
+    saveState();
   }
 }
 

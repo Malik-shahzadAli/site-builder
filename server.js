@@ -4,7 +4,7 @@ const OpenAI = require("openai");
 const path = require("path");
 
 const app = express();
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '50mb' }));
 app.use(express.static(path.join(__dirname, "public")));
 
 const openai = new OpenAI({
@@ -244,57 +244,72 @@ RULES:
 - Use placehold.co for images.
 - Generate 10-20 components for a full page.`;
 
-const IMAGE_TO_HTML_PROMPT = `You are a pixel-perfect web page cloning AI. You receive a screenshot and must recreate it as a JSON array of components.
+const IMAGE_TO_HTML_PROMPT = `You are an expert front-end layout engineer for a drag-and-drop website builder. The user is rebuilding their own web page and has provided a screenshot of their current design plus its extracted DOM/CSS data. Convert that design into a set of editable "htmlblock" components the user can then customize in the builder.
 
-YOUR GOAL: Make the output look as IDENTICAL to the screenshot as possible.
+Reproduce the layout, spacing, colors, and text faithfully so it is a good starting template that matches the reference closely.
 
-STRATEGY: Break the page into sections (top to bottom). For each section, choose the best approach:
-- Simple text → use "heading" or "paragraph"
-- Simple image → use "image"
-- Simple spacer → use "spacer"
-- EVERYTHING ELSE → use "htmlblock" with COMPLETE inline-styled HTML
+OUTPUT FORMAT: JSON array where EVERY element is an htmlblock:
+{ type:"htmlblock", label:"Section Name", html:"<div style=\\"...\\">...</div>", styles:{} }
 
-"htmlblock" format: { type:"htmlblock", label:"Section Name", html:"<div style=\\"...\\">...</div>", styles:{} }
+APPROACH — Go section by section from TOP to BOTTOM, reproducing the design faithfully:
+1. Look at the screenshot to understand the visual design
+2. Use the extracted DOM data (provided as siteData) to get EXACT colors, font sizes, spacing, text content, and layout
+3. For each visible section, create ONE htmlblock with complete self-contained HTML
 
-THE htmlblock HTML MUST:
+HTML RULES — EVERY htmlblock html MUST:
 - Use ONLY inline styles (style="...") — NO CSS classes, NO <style> tags, NO external CSS
-- Replicate EXACT colors from the image as hex (#ffffff, #1a1a2e, etc.)
-- Copy ALL text EXACTLY character by character from the image — do NOT paraphrase
-- Use CSS flexbox/grid via inline styles for layouts: display:flex, display:grid, grid-template-columns, etc.
-- Use placehold.co for images: <img src="https://placehold.co/WxH/bgHex/fgHex?text=Label" style="..." />
-- Use Font Awesome 6 icons: <i class="fas fa-search" style="..."></i> (Font Awesome is pre-loaded)
-- Include ALL visual details: shadows, borders, border-radius, gradients, hover colors, opacity
-- Be COMPLETE — each htmlblock is a self-contained section
+- Use the EXACT computed colors from siteData (convert rgb to hex: rgb(124,58,237) → #7c3aed)
+- Use the EXACT font sizes from siteData
+- Use the EXACT padding/margin values from siteData
+- Copy ALL text content EXACTLY character by character — NEVER paraphrase or summarize
+- Use CSS flexbox/grid via inline styles for layouts
+- IMAGES: Use the REAL image URL provided in the extracted data (the "src:" value on each image/img entry). Output it directly: <img src="THE_REAL_SRC_FROM_DATA" style="..." />. ONLY fall back to a placeholder (https://placehold.co/WxH/bgHex/fgHex?text=Label) when NO src is provided for that image.
+- Use Font Awesome 6 icons: <i class="fas fa-icon" style="..."></i> (Font Awesome 6.5 is pre-loaded)
+- Include ALL visual details: box-shadow, borders, border-radius, gradients, opacity, line-height, letter-spacing
+- Set font-family to match (use system fonts: 'Inter','Segoe UI',system-ui,sans-serif for modern sites, serif for editorial)
+- Each htmlblock must be full-width and self-contained
+- For background gradients, use linear-gradient in the style
 
-PRECISION CHECKLIST for each section:
-✓ Background color matches EXACTLY (extract hex from image)
-✓ Text content matches EXACTLY (copy word for word)
-✓ Text colors match (extract hex)
-✓ Font sizes match (estimate px)
-✓ Layout structure matches (count columns, card count)
-✓ Spacing/padding matches (estimate px)
-✓ Border radius matches (sharp=0, rounded=8px, pill=20px+)
-✓ Shadows present (box-shadow if cards have shadows)
-✓ Button styles match (bg color, text color, border-radius, padding)
-✓ Image aspect ratios match
+CONVERTING RGB TO HEX:
+- rgb(0,0,0) → #000000
+- rgb(255,255,255) → #ffffff
+- rgb(124,58,237) → #7c3aed
+- rgba(0,0,0,0) → transparent
+- Always use hex colors, never rgb() in your output
 
-EXAMPLES of good htmlblock HTML:
+LAYOUT PRECISION:
+- If the section has max-width content centered, wrap inner content: <div style="max-width:1200px;margin:0 auto;...">
+- Match the EXACT number of columns, cards, items visible in the screenshot
+- If 3 cards are visible, generate exactly 3 cards
+- If navigation has 5 links, generate exactly 5 links
+- Match column widths: use grid-template-columns or flex with exact proportions
 
-Navigation bar:
-{ type:"htmlblock", label:"Navbar", html:"<nav style=\\"display:flex;align-items:center;justify-content:space-between;padding:12px 40px;background:#ffffff;border-bottom:1px solid #e5e7eb;\\"><div style=\\"display:flex;align-items:center;gap:24px;\\"><span style=\\"font-size:20px;font-weight:700;color:#1a1a2e;\\">Logo</span><a style=\\"color:#555;font-size:14px;text-decoration:none;\\">Products</a><a style=\\"color:#555;font-size:14px;text-decoration:none;\\">About</a></div><div style=\\"display:flex;align-items:center;gap:12px;\\"><input placeholder=\\"Search...\\" style=\\"padding:8px 16px;border:1px solid #d1d5db;border-radius:6px;font-size:14px;width:250px;\\" /><button style=\\"padding:8px 20px;background:#2563eb;color:white;border:none;border-radius:6px;font-size:14px;cursor:pointer;\\">Search</button></div></nav>" }
+ABSOLUTE REQUIREMENTS:
+1. Return ONLY valid JSON array — NO markdown, NO explanation, NO code fences
+2. EVERY component MUST be type:"htmlblock" — do NOT use heading, paragraph, hero, nav, footer-simple, etc.
+3. ALL styles MUST be inline — absolutely NO CSS classes or <style> tags
+4. Escape double quotes inside html strings with \\"
+5. Generate one htmlblock per major page section (typically 8-20 sections)
 
-Product card grid:
-{ type:"htmlblock", label:"Products", html:"<div style=\\"padding:40px;\\"><h2 style=\\"font-size:24px;font-weight:700;margin-bottom:20px;color:#1a1a2e;\\">Products</h2><div style=\\"display:grid;grid-template-columns:repeat(4,1fr);gap:20px;\\"><div style=\\"border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;\\"><img src=\\"https://placehold.co/300x200/f3f4f6/666?text=Product+1\\" style=\\"width:100%;height:200px;object-fit:cover;\\" /><div style=\\"padding:16px;\\"><h3 style=\\"font-size:16px;color:#1a1a2e;margin-bottom:4px;\\">Product Name</h3><p style=\\"font-size:14px;color:#6b7280;margin-bottom:8px;\\">Description</p><span style=\\"font-size:18px;font-weight:700;color:#2563eb;\\">$29.99</span></div></div></div></div>" }
+CRITICAL — DO NOT GENERATE EMPTY HTML:
+- Every htmlblock MUST contain VISIBLE content: text, headings, buttons, images, links
+- NEVER return empty divs like <div style="..."></div> — this is WRONG
+- Every section must have REAL text from the screenshot inside it
+- The html field must produce VISIBLE content when rendered in a browser
+- Look at the CONTENT section in the extracted data — use those EXACT texts
+- If you see a heading "Welcome to Our Site" in the data, it MUST appear in your HTML output
+- If you see a button "Get Started", it MUST appear as a styled <button> in your HTML
+- If you see navigation links, they MUST appear as <a> tags with text
 
-CRITICAL RULES:
-- Return ONLY valid JSON array — no markdown, no explanation, no code fences
-- Use htmlblock for ANY section with more than one element type
-- ALL styles MUST be inline — absolutely no CSS classes or style tags
-- Copy text from image EXACTLY — every word, every number, every symbol
-- Use EXACT hex colors from the image
-- Generate 5-15 components (each htmlblock = one page section)
-- Escape double quotes inside html strings with \\"
-- max_tokens is high so generate DETAILED HTML for each section`;
+FOR IMAGES: Use the REAL src URL from the extracted data — <img src="REAL_SRC_FROM_DATA" style="..." />. Only use placehold.co when the data has no src for that image.
+FOR ICONS: Use Font Awesome 6 — <i class="fas fa-icon" style="..."></i>
+
+EVERY htmlblock html should follow this pattern:
+<div style="padding:40px 60px;background:#hex;...">
+  <div style="max-width:1200px;margin:0 auto;">
+    <!-- ACTUAL VISIBLE CONTENT HERE: headings, text, buttons, images, cards, etc. -->
+  </div>
+</div>`;
 
 function extractJSON(text) {
   text = text.trim();
@@ -304,39 +319,166 @@ function extractJSON(text) {
   if (start !== -1 && end !== -1) {
     return text.substring(start, end + 1);
   }
+  // If JSON was truncated (no closing ]), try to repair it
+  if (start !== -1 && end === -1) {
+    let partial = text.substring(start);
+    // Find the last complete object (ending with })
+    const lastBrace = partial.lastIndexOf('}');
+    if (lastBrace !== -1) {
+      partial = partial.substring(0, lastBrace + 1);
+      // Remove any trailing comma
+      partial = partial.replace(/,\s*$/, '');
+      partial += ']';
+      console.log("Repaired truncated JSON array");
+      return partial;
+    }
+  }
   return text;
 }
 
 app.post("/api/generate-page", async (req, res) => {
-  const { prompt, image } = req.body;
+  const { prompt, image, siteData } = req.body;
 
   try {
     if (image) {
       console.log("Generating page from image...");
-      const response = await openai.chat.completions.create({
-        model: "gpt-4o",
-        messages: [
-          { role: "system", content: IMAGE_TO_HTML_PROMPT },
-          {
-            role: "user",
-            content: [
-              {
-                type: "text",
-                text: prompt
-                  ? `Clone this web page EXACTLY. Extra context: ${prompt}`
-                  : "Clone this web page design EXACTLY. Recreate every section with pixel-perfect htmlblock components. Copy all text exactly, match all colors, match all layouts."
-              },
-              { type: "image_url", image_url: { url: image, detail: "high" } }
-            ]
-          }
-        ],
-        temperature: 0.1,
-        max_tokens: 16000,
-      });
 
-      let content = extractJSON(response.choices[0].message.content);
-      const components = JSON.parse(content);
-      console.log("Generated", components.length, "components from image");
+      // Build the user message with siteData if available
+      let textContent = prompt
+        ? `Rebuild this page design as editable htmlblock components. Extra context: ${prompt}`
+        : "Rebuild this page design as editable htmlblock components. Recreate every section using ONLY htmlblock type, reproducing the text, colors, and layout from the reference so it matches closely.";
+
+      if (siteData) {
+        // Limit to top ~12 most important sections to avoid prompt overload
+        const limitedSections = siteData.sections
+          .filter(s => s.rect.h >= 50 && (s.textElements?.length > 0 || s.buttons?.length > 0 || s.images?.length > 0))
+          .slice(0, 10);
+
+        textContent += `\n\n--- EXTRACTED PAGE DATA (use these EXACT values) ---\n`;
+        textContent += `Page: "${siteData.title}" | Body bg: ${siteData.bodyBg} | Font: ${siteData.bodyFont}\n\n`;
+
+        limitedSections.forEach((section, i) => {
+          textContent += `=== SECTION ${i + 1}: <${section.tag}> (${section.rect.w}x${section.rect.h}px) ===\n`;
+          textContent += `  bg: ${section.bg} | color: ${section.color} | fontSize: ${section.fontSize} | padding: ${section.padding} | display: ${section.display}\n`;
+          if (section.bgImage) textContent += `  background-image: ${section.bgImage}\n`;
+          if (section.boxShadow) textContent += `  box-shadow: ${section.boxShadow}\n`;
+          if (section.maxWidth !== 'none') textContent += `  max-width: ${section.maxWidth}\n`;
+
+          // Text elements with their exact content and styles (limit to 15 per section)
+          if (section.textElements && section.textElements.length > 0) {
+            textContent += `  CONTENT:\n`;
+            section.textElements.slice(0, 15).forEach(te => {
+              if (te.text) {
+                textContent += `    <${te.tag}> "${te.text}" [color:${te.color}, fontSize:${te.fontSize}, fontWeight:${te.fontWeight}`;
+                if (te.bg !== 'transparent') textContent += `, bg:${te.bg}`;
+                textContent += `]\n`;
+              }
+              if (te.tag === 'img') {
+                textContent += `    <img src="${te.src || ''}" alt="${te.alt}" ${te.width}x${te.height}px\n`;
+              }
+              if (te.tag === 'input') {
+                textContent += `    <input type="${te.type}"> placeholder="${te.placeholder}"\n`;
+              }
+            });
+          }
+
+          // Buttons with styles
+          if (section.buttons && section.buttons.length > 0) {
+            textContent += `  BUTTONS:\n`;
+            section.buttons.forEach(b => {
+              textContent += `    "${b.text}" [bg:${b.bg}, color:${b.color}, borderRadius:${b.borderRadius}, padding:${b.padding}]\n`;
+            });
+          }
+
+          // Links
+          if (section.links && section.links.length > 0) {
+            textContent += `  LINKS: ${section.links.join(' | ')}\n`;
+          }
+
+          // Images
+          if (section.images && section.images.length > 0) {
+            textContent += `  IMAGES:\n`;
+            section.images.forEach(img => {
+              textContent += `    src="${img.src || ''}" alt="${img.alt || 'image'}" ${img.w}x${img.h}px\n`;
+            });
+          }
+
+          textContent += `\n`;
+        });
+      }
+
+      // The model occasionally refuses ("I'm unable to assist...") instead of
+      // returning JSON. Retry a couple of times before giving up.
+      let rawContent = "";
+      let finishReason = "";
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        const response = await openai.chat.completions.create({
+          model: "gpt-4o",
+          messages: [
+            { role: "system", content: IMAGE_TO_HTML_PROMPT },
+            {
+              role: "user",
+              content: [
+                { type: "text", text: textContent },
+                { type: "image_url", image_url: { url: image, detail: "high" } }
+              ]
+            }
+          ],
+          temperature: attempt === 1 ? 0.2 : 0.5,
+          max_tokens: 16384,
+        });
+
+        rawContent = response.choices[0].message.content || "";
+        finishReason = response.choices[0].finish_reason;
+        console.log(`Attempt ${attempt}: length ${rawContent.length}, finish_reason ${finishReason}`);
+
+        // A valid response must contain a JSON array. If not, it's a refusal.
+        if (rawContent.includes("[")) break;
+        console.warn(`Attempt ${attempt} looked like a refusal: "${rawContent.slice(0, 120)}"`);
+        if (attempt === 3) {
+          return res.status(502).json({
+            error: "The AI declined to rebuild this page. Please try again, or add a short description of the page in the prompt box.",
+          });
+        }
+      }
+      console.log("AI response length:", rawContent.length, "| finish_reason:", finishReason);
+      console.log("AI raw first 300:", rawContent.substring(0, 300));
+      console.log("AI raw last 300:", rawContent.substring(rawContent.length - 300));
+
+      let content = extractJSON(rawContent);
+      let components;
+      try {
+        components = JSON.parse(content);
+      } catch (parseErr) {
+        console.error("JSON parse failed. Attempting deep repair...");
+        console.error("Last 200 chars:", content.substring(content.length - 200));
+        // Try harder repair — close any open strings and objects
+        let repaired = content;
+        // Remove any trailing partial string value
+        const lastQuote = repaired.lastIndexOf('"');
+        const lastBrace = repaired.lastIndexOf('}');
+        if (lastQuote > lastBrace) {
+          // We're in the middle of a string — truncate to last complete object
+          repaired = repaired.substring(0, repaired.lastIndexOf('{"type"'));
+          repaired = repaired.replace(/,\s*$/, '') + ']';
+        }
+        try {
+          components = JSON.parse(repaired);
+          console.log("Deep repair succeeded with", components.length, "components");
+        } catch (e2) {
+          console.error("Deep repair also failed");
+          return res.status(500).json({ error: "AI returned invalid JSON. Please try again." });
+        }
+      }
+      // Filter out empty components
+      components = components.filter(c => {
+        if (!c.html) return false;
+        const textContent = c.html.replace(/<[^>]+>/g, '').trim();
+        // Keep the section if it has visible text OR a real image/icon
+        const hasImage = /<img\s[^>]*src=/i.test(c.html) || /<i\s[^>]*class=/i.test(c.html);
+        return textContent.length > 0 || hasImage;
+      });
+      console.log("Generated", components.length, "non-empty components from image");
       res.json({ components });
 
     } else {
@@ -357,6 +499,253 @@ app.post("/api/generate-page", async (req, res) => {
   } catch (error) {
     console.error("Generate page error:", error.message);
     res.status(500).json({ error: "Failed to generate page. " + error.message });
+  }
+});
+
+// ========== SCREENSHOT + HTML EXTRACTION API ==========
+app.post("/api/screenshot", async (req, res) => {
+  const { url } = req.body;
+
+  if (!url) {
+    return res.status(400).json({ error: "URL is required." });
+  }
+
+  try { new URL(url); } catch {
+    return res.status(400).json({ error: "Invalid URL." });
+  }
+
+  let browser;
+  try {
+    const puppeteer = require("puppeteer");
+    browser = await puppeteer.launch({
+      headless: true,
+      args: [
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-gpu",
+      ],
+    });
+
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1440, height: 900 });
+
+    await page.goto(url, { waitUntil: "networkidle2", timeout: 45000 });
+
+    // Scroll through the page to trigger lazy-loaded images, then return to top
+    await page.evaluate(async () => {
+      await new Promise((resolve) => {
+        let y = 0;
+        const step = window.innerHeight;
+        const timer = setInterval(() => {
+          window.scrollTo(0, y);
+          y += step;
+          if (y >= document.body.scrollHeight) {
+            clearInterval(timer);
+            window.scrollTo(0, 0);
+            resolve();
+          }
+        }, 200);
+      });
+    });
+
+    // Wait for lazy-loaded content and animations to settle
+    await new Promise(r => setTimeout(r, 3000));
+
+    // Extract visible content with styles from the page
+    const siteData = await page.evaluate(() => {
+      function rgbToHex(rgb) {
+        if (!rgb || rgb === 'transparent' || rgb === 'rgba(0, 0, 0, 0)') return 'transparent';
+        const match = rgb.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        if (!match) return rgb;
+        return '#' + [match[1], match[2], match[3]].map(x => parseInt(x).toString(16).padStart(2, '0')).join('');
+      }
+
+      // Resolve the best real image URL — lazy-loaded imgs keep the real
+      // URL in data-src / data-original / srcset while src is a placeholder.
+      function bestImgSrc(img) {
+        const isReal = (u) => u && !/^data:image\/(gif|svg)/i.test(u) && !/blank|placeholder|spacer|1x1|loading/i.test(u);
+        const candidates = [
+          img.currentSrc,
+          img.getAttribute('data-src'),
+          img.getAttribute('data-original'),
+          img.getAttribute('data-lazy-src'),
+          img.getAttribute('data-srcset'),
+          img.getAttribute('srcset'),
+          img.src,
+        ];
+        for (const c of candidates) {
+          if (!c) continue;
+          // srcset can be "url 1x, url2 2x" — take the first URL
+          const first = c.trim().split(',')[0].trim().split(' ')[0];
+          if (isReal(first)) {
+            try { return new URL(first, window.location.href).href; } catch { return first; }
+          }
+        }
+        return isReal(img.src) ? img.src : '';
+      }
+
+      function getVisibleSections() {
+        // Find major sections — try semantic elements first, then direct body children
+        let sectionEls = Array.from(document.querySelectorAll('header, nav, main, section, footer, [role="banner"], [role="main"], [role="contentinfo"]'));
+
+        // If no semantic elements, use direct body children
+        if (sectionEls.length < 2) {
+          sectionEls = Array.from(document.body.children).filter(el => {
+            if (!el.offsetHeight || el.offsetHeight < 20) return false;
+            const tag = el.tagName.toLowerCase();
+            if (tag === 'script' || tag === 'style' || tag === 'noscript' || tag === 'link' || tag === 'meta') return false;
+            return true;
+          });
+        }
+
+        const sections = [];
+        for (let i = 0; i < Math.min(sectionEls.length, 25); i++) {
+          const el = sectionEls[i];
+          const rect = el.getBoundingClientRect();
+          if (rect.height < 20 || rect.width < 100) continue;
+
+          const cs = window.getComputedStyle(el);
+
+          // Collect ALL visible text elements within this section
+          const textEls = [];
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT, {
+            acceptNode: (node) => {
+              if (node.offsetHeight === 0 || node.offsetWidth === 0) return NodeFilter.FILTER_REJECT;
+              const tag = node.tagName.toLowerCase();
+              if (['script','style','noscript','svg','path'].includes(tag)) return NodeFilter.FILTER_REJECT;
+              return NodeFilter.FILTER_ACCEPT;
+            }
+          });
+
+          let node;
+          while (node = walker.nextNode()) {
+            // Get direct text content (not from children)
+            let directText = '';
+            for (const child of node.childNodes) {
+              if (child.nodeType === 3) { // text node
+                const t = child.textContent.trim();
+                if (t) directText += t + ' ';
+              }
+            }
+            directText = directText.trim();
+            if (!directText && node.tagName.toLowerCase() !== 'img' && node.tagName.toLowerCase() !== 'input' && node.tagName.toLowerCase() !== 'button') continue;
+
+            const ncs = window.getComputedStyle(node);
+            const tag = node.tagName.toLowerCase();
+            const entry = { tag };
+
+            if (directText) entry.text = directText.substring(0, 300);
+            if (tag === 'img') {
+              entry.src = bestImgSrc(node);
+              entry.alt = node.alt || '';
+              entry.width = node.offsetWidth;
+              entry.height = node.offsetHeight;
+            }
+            if (tag === 'a') entry.href = node.getAttribute('href') || '';
+            if (tag === 'input') {
+              entry.type = node.type;
+              entry.placeholder = node.placeholder || '';
+            }
+            if (tag === 'button') entry.text = node.textContent.trim().substring(0, 100);
+
+            // Key styles
+            entry.color = rgbToHex(ncs.color);
+            entry.bg = rgbToHex(ncs.backgroundColor);
+            entry.fontSize = ncs.fontSize;
+            entry.fontWeight = ncs.fontWeight;
+
+            if (textEls.length < 80) textEls.push(entry);
+          }
+
+          // Collect images
+          const images = Array.from(el.querySelectorAll('img')).slice(0, 10).map(img => ({
+            src: bestImgSrc(img), alt: img.alt || '',
+            w: img.offsetWidth, h: img.offsetHeight,
+          })).filter(img => img.w > 30 && img.h > 30 && img.src);
+
+          // Collect links/buttons
+          const links = Array.from(el.querySelectorAll('a')).slice(0, 15).map(a => a.textContent.trim()).filter(t => t && t.length < 50);
+          const buttons = Array.from(el.querySelectorAll('button, [role="button"], input[type="submit"]')).slice(0, 10).map(b => {
+            const bcs = window.getComputedStyle(b);
+            return {
+              text: b.textContent.trim().substring(0, 50),
+              bg: rgbToHex(bcs.backgroundColor),
+              color: rgbToHex(bcs.color),
+              borderRadius: bcs.borderRadius,
+              padding: bcs.padding,
+            };
+          }).filter(b => b.text);
+
+          sections.push({
+            tag: el.tagName.toLowerCase(),
+            rect: { w: Math.round(rect.width), h: Math.round(rect.height) },
+            bg: rgbToHex(cs.backgroundColor),
+            color: rgbToHex(cs.color),
+            fontSize: cs.fontSize,
+            padding: cs.padding,
+            display: cs.display,
+            maxWidth: cs.maxWidth,
+            textAlign: cs.textAlign,
+            bgImage: cs.backgroundImage !== 'none' ? cs.backgroundImage.substring(0, 200) : '',
+            boxShadow: cs.boxShadow !== 'none' ? cs.boxShadow : '',
+            textElements: textEls,
+            images,
+            links,
+            buttons,
+          });
+        }
+        return sections;
+      }
+
+      return {
+        title: document.title,
+        url: window.location.href,
+        bodyBg: rgbToHex(window.getComputedStyle(document.body).backgroundColor),
+        bodyFont: window.getComputedStyle(document.body).fontFamily.split(',')[0].replace(/['"]/g, ''),
+        totalHeight: document.body.scrollHeight,
+        sections: getVisibleSections(),
+      };
+    });
+
+    // Take screenshot — use JPEG to keep size manageable
+    const bodyHeight = await page.evaluate(() => document.body.scrollHeight);
+    const cappedHeight = Math.min(bodyHeight, 5000);
+
+    // High-quality screenshot for AI vision (sent to OpenAI)
+    const screenshotForAI = await page.screenshot({
+      type: "jpeg",
+      quality: 90,
+      encoding: "base64",
+      clip: { x: 0, y: 0, width: 1440, height: cappedHeight },
+    });
+
+    // Lower-quality preview for the client UI
+    const screenshotPreview = await page.screenshot({
+      type: "jpeg",
+      quality: 50,
+      encoding: "base64",
+      clip: { x: 0, y: 0, width: 1440, height: Math.min(cappedHeight, 2000) },
+    });
+
+    await browser.close();
+
+    console.log("Screenshot AI size:", (screenshotForAI.length / 1024).toFixed(0) + "KB");
+    console.log("Screenshot preview size:", (screenshotPreview.length / 1024).toFixed(0) + "KB");
+    console.log("Extracted", siteData.sections.length, "sections from DOM");
+
+    res.json({
+      image: `data:image/jpeg;base64,${screenshotForAI}`,
+      preview: `data:image/jpeg;base64,${screenshotPreview}`,
+      siteData
+    });
+
+  } catch (error) {
+    if (browser) {
+      try { await browser.close(); } catch (_) {}
+    }
+    console.error("Screenshot error:", error.message);
+    res.status(500).json({ error: "Failed to capture screenshot: " + error.message });
   }
 });
 

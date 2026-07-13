@@ -117,6 +117,19 @@
         <div class="ai-or-divider">OR</div>
 
         <div>
+          <label><i class="fas fa-globe"></i> Clone from a website URL</label>
+          <div class="ai-url-row">
+            <input type="url" id="ai-url-input" placeholder="https://example.com" />
+            <button class="ai-url-fetch-btn" id="ai-url-fetch-btn" onclick="fetchSiteScreenshot()">
+              <i class="fas fa-camera"></i> Capture
+            </button>
+          </div>
+          <div class="ai-url-status" id="ai-url-status"></div>
+        </div>
+
+        <div class="ai-or-divider">OR</div>
+
+        <div>
           <label><i class="fas fa-cloud-upload-alt"></i> Upload a design / screenshot</label>
           <div class="ai-upload-zone" id="ai-upload-zone" onclick="document.getElementById('ai-file-input').click()">
             <input type="file" id="ai-file-input" accept="image/*" onchange="handleImageUpload(event)" />
